@@ -1,1 +1,827 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <title>RBT Digital Space | Proyectos</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
 
+    <style>
+        :root {
+            --bg: #090d16;
+            --card: rgba(15, 22, 38, 0.72);
+            --line: rgba(255, 255, 255, 0.08);
+            --text: #f1f5f9;
+            --muted: #94a3b8;
+            --dim: #64748b;
+            --cyan: #06b6d4;
+            --indigo: #6366f1;
+            --violet: #8b5cf6;
+            --green: #34d399;
+            --amber: #fbbf24;
+            --rose: #fb7185;
+        }
+
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+
+        body {
+            font-family: 'Inter', system-ui, sans-serif;
+            background: var(--bg);
+            color: var(--text);
+            min-height: 100vh;
+            overflow-x: hidden;
+            -webkit-font-smoothing: antialiased;
+        }
+
+        body.modal-open { overflow: hidden; }
+
+        .wrap { max-width: 1100px; margin: 0 auto; padding: 0 16px; position: relative; z-index: 1; }
+
+        .orb { position: fixed; border-radius: 50%; filter: blur(110px); opacity: 0.16; pointer-events: none; z-index: 0; }
+        .orb.a { width: 340px; height: 340px; background: var(--cyan); top: -120px; left: -120px; }
+        .orb.b { width: 420px; height: 420px; background: var(--violet); top: 45%; right: -180px; }
+
+        /* ---------- Encabezado ---------- */
+        header.nav {
+            position: sticky; top: 0; z-index: 20;
+            background: rgba(9, 13, 22, 0.85);
+            backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px);
+            border-bottom: 1px solid var(--line);
+        }
+        .nav .wrap { display: flex; align-items: center; gap: 12px; height: 64px; }
+        .logo {
+            width: 38px; height: 38px; border-radius: 12px; padding: 1px; flex: none;
+            background: linear-gradient(135deg, var(--cyan), var(--indigo), var(--violet));
+        }
+        .logo span { width: 100%; height: 100%; border-radius: 11px; background: var(--bg); display: flex; align-items: center; justify-content: center; }
+        .logo svg { width: 18px; height: 18px; color: var(--cyan); }
+        .brand-name { font-family: 'Space Grotesk', sans-serif; font-weight: 700; font-size: 1.05rem; line-height: 1.1; }
+        .brand-name em { font-style: normal; color: var(--cyan); }
+        .brand-sub { font-size: 0.8rem; color: var(--muted); margin-top: 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+        /* ---------- Portada ---------- */
+        .hero { position: relative; padding: 36px 0 20px; overflow: hidden; }
+        #network { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 0; }
+        .hero .wrap { pointer-events: none; }
+        .hero .wrap * { pointer-events: auto; }
+
+        .pill {
+            display: inline-flex; align-items: center; gap: 9px;
+            padding: 6px 13px; border-radius: 999px; font-size: 0.78rem;
+            background: rgba(15, 23, 42, 0.8); border: 1px solid rgba(6, 182, 212, 0.3); color: #67e8f9;
+        }
+        .dot { position: relative; width: 8px; height: 8px; border-radius: 50%; background: var(--cyan); }
+        .dot::before { content: ''; position: absolute; inset: 0; border-radius: 50%; background: inherit; animation: ring 2s infinite; }
+        @keyframes ring { 0% { transform: scale(0.85); opacity: 0.9; } 70%, 100% { transform: scale(2.4); opacity: 0; } }
+
+        h1 {
+            font-family: 'Space Grotesk', sans-serif; font-weight: 700;
+            font-size: clamp(1.8rem, 5vw, 3rem); line-height: 1.1; letter-spacing: -0.02em;
+            margin: 16px 0 12px; max-width: 700px;
+        }
+        .grad {
+            background: linear-gradient(135deg, var(--cyan), var(--indigo) 50%, var(--violet));
+            -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent;
+        }
+        .lead { color: #cbd5e1; font-size: clamp(0.95rem, 1.6vw, 1.1rem); line-height: 1.6; max-width: 620px; }
+
+        /* Barra única de resumen */
+        .summary {
+            display: flex; align-items: center; justify-content: space-between; gap: 12px;
+            margin-top: 22px; padding: 12px 16px; max-width: 620px;
+            background: var(--card); border: 1px solid var(--line); border-radius: 14px;
+            backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
+            font-size: 0.85rem; color: var(--muted);
+        }
+        .summary b { font-family: 'Space Grotesk', sans-serif; font-size: 1.25rem; color: var(--text); margin-right: 6px; }
+
+        /* ---------- Proyectos ---------- */
+        main { padding: 8px 0 60px; }
+
+        .search {
+            display: flex; align-items: center; gap: 10px; margin: 8px 0 16px;
+            background: rgba(2, 6, 23, 0.7); border: 1px solid #1e293b; border-radius: 12px; padding: 0 14px;
+        }
+        .search:focus-within { border-color: var(--cyan); }
+        .search svg { width: 16px; height: 16px; color: var(--dim); flex: none; }
+        .search input { flex: 1; background: transparent; border: none; outline: none; color: var(--text); font: inherit; font-size: 0.9rem; padding: 11px 0; }
+
+        .grid {
+            display: grid;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 12px;
+        }
+        @media (min-width: 640px)  { .grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+        @media (min-width: 900px)  { .grid { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; } }
+
+        /* Tarjeta compacta: para ojear */
+        .tile {
+            display: flex; flex-direction: column; text-align: left; cursor: pointer;
+            background: var(--card); border: 1px solid var(--line); border-radius: 16px;
+            overflow: hidden; color: inherit; font: inherit; padding: 0;
+            transition: transform 0.25s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.25s, box-shadow 0.25s;
+            animation: fadeUp 0.4s ease both;
+        }
+        .tile:hover { transform: translateY(-3px); border-color: rgba(6, 182, 212, 0.45); box-shadow: 0 12px 30px -14px rgba(6, 182, 212, 0.35); }
+        .tile:focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; }
+        .tile:active { transform: scale(0.98); }
+        @keyframes fadeUp { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+
+        .thumb {
+            position: relative; aspect-ratio: 16 / 10; width: 100%;
+            display: flex; align-items: center; justify-content: center; overflow: hidden;
+        }
+        .thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+        .thumb .initials {
+            font-family: 'Space Grotesk', sans-serif; font-weight: 700; font-size: 1.9rem;
+            color: rgba(255, 255, 255, 0.92); letter-spacing: 0.02em; text-shadow: 0 2px 12px rgba(0, 0, 0, 0.3);
+        }
+        .thumb .code {
+            position: absolute; top: 8px; left: 8px;
+            font-family: ui-monospace, Consolas, monospace; font-size: 0.66rem; font-weight: 600;
+            padding: 2px 7px; border-radius: 6px; background: rgba(2, 6, 23, 0.55); color: #e2e8f0;
+        }
+        .thumb .st {
+            position: absolute; top: 9px; right: 9px; width: 9px; height: 9px; border-radius: 50%;
+            box-shadow: 0 0 0 2px rgba(2, 6, 23, 0.5);
+        }
+        .st.publicado { background: var(--green); }
+        .st.desarrollo { background: var(--amber); }
+        .st.idea { background: var(--dim); }
+
+        .tile-body { padding: 10px 12px 12px; }
+        .tile h3 {
+            font-family: 'Space Grotesk', sans-serif; font-size: 0.95rem; line-height: 1.25;
+            display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+            min-height: 2.5em;   /* siempre dos líneas: las fechas quedan alineadas */
+        }
+        .tile .meta { font-size: 0.72rem; color: var(--dim); margin-top: 4px; }
+
+        .empty { grid-column: 1 / -1; text-align: center; padding: 40px 16px; color: var(--muted); border: 1px dashed #334155; border-radius: 16px; }
+
+        .legend { display: flex; gap: 14px; flex-wrap: wrap; margin-top: 16px; font-size: 0.74rem; color: var(--dim); }
+        .legend span { display: inline-flex; align-items: center; gap: 6px; }
+        .legend i { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
+
+        /* ---------- Ventana de detalle ---------- */
+        .backdrop {
+            position: fixed; inset: 0; z-index: 50;
+            background: rgba(2, 6, 23, 0.7); backdrop-filter: blur(4px); -webkit-backdrop-filter: blur(4px);
+            display: flex; align-items: flex-end; justify-content: center;
+            opacity: 0; pointer-events: none; transition: opacity 0.25s;
+        }
+        .backdrop.open { opacity: 1; pointer-events: auto; }
+
+        .sheet {
+            width: 100%; max-width: 520px; max-height: 88vh; overflow-y: auto;
+            background: #0f1626; border: 1px solid var(--line); border-bottom: none;
+            border-radius: 22px 22px 0 0; padding-bottom: env(safe-area-inset-bottom);
+            transform: translateY(100%); transition: transform 0.3s cubic-bezier(0.22, 1, 0.36, 1);
+        }
+        .backdrop.open .sheet { transform: none; }
+        @media (min-width: 640px) {
+            .backdrop { align-items: center; }
+            .sheet { border-radius: 22px; border-bottom: 1px solid var(--line); transform: translateY(20px) scale(0.98); }
+        }
+
+        .sheet { position: relative; }
+        .sheet.dragging { transition: none !important; }
+        .sheet.expanded { max-width: 100%; height: 100vh; height: 100dvh; max-height: none; border-radius: 0; }
+        @media (min-width: 640px) {
+            .sheet.expanded { max-width: 920px; height: 92vh; max-height: none; border-radius: 22px; }
+        }
+
+        .sheet .thumb { aspect-ratio: 16 / 8; touch-action: none; }
+        .sheet.expanded .thumb { aspect-ratio: 16 / 5; }
+
+        .expand-btn {
+            position: absolute; top: 12px; right: 12px; z-index: 2;
+            width: 36px; height: 36px; border-radius: 10px; border: none; cursor: pointer;
+            background: rgba(2, 6, 23, 0.55); color: #fff; display: flex; align-items: center; justify-content: center;
+        }
+        .expand-btn svg { width: 18px; height: 18px; }
+        .expand-btn:hover { background: rgba(2, 6, 23, 0.75); }
+
+        .preview { margin-top: 18px; }
+        .preview-label { font-size: 0.74rem; letter-spacing: 0.12em; text-transform: uppercase; color: var(--cyan); margin-bottom: 8px; }
+        .frame-box {
+            position: relative; width: 100%; overflow: hidden; border-radius: 14px;
+            border: 1px solid #334155; background: #020617;
+        }
+        .frame-box iframe { position: absolute; top: 0; left: 0; border: 0; transform-origin: 0 0; pointer-events: none; background: #fff; }
+        .frame-note { font-size: 0.75rem; color: var(--dim); margin-top: 8px; }
+        .frame-box img { width: 100%; height: auto; display: block; }
+        .frame-box .no-preview {
+            display: flex; align-items: center; justify-content: center; text-align: center;
+            min-height: 160px; padding: 20px; color: var(--muted); font-size: 0.85rem;
+        }
+
+        .code-link {
+            display: inline-flex; align-items: center; gap: 6px; min-width: 0;
+            color: var(--cyan); text-decoration: none; font-family: ui-monospace, Consolas, monospace; font-size: 0.8rem;
+        }
+        .code-link svg { width: 15px; height: 15px; flex: none; }
+        .code-link span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .code-link:hover span { text-decoration: underline; }
+        .sheet .thumb .initials { font-size: 2.6rem; }
+        .handle {
+            position: absolute; top: 0; left: 50%; transform: translateX(-50%); z-index: 2;
+            width: 90px; height: 26px; border: none; background: transparent; cursor: grab;
+        }
+        .handle::before { content: ''; position: absolute; top: 9px; left: 25px; width: 40px; height: 4px; border-radius: 2px; background: rgba(255, 255, 255, 0.55); }
+        @media (min-width: 640px) { .handle { display: none; } }
+
+        .sheet-body { padding: 18px 20px 20px; }
+        .badges { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 10px; }
+        .badge { font-size: 0.72rem; font-weight: 600; padding: 4px 10px; border-radius: 999px; }
+        .badge.code { font-family: ui-monospace, Consolas, monospace; background: rgba(99, 102, 241, 0.15); color: #a5b4fc; border: 1px solid rgba(99, 102, 241, 0.3); }
+        .badge.publicado { color: var(--green); background: rgba(52, 211, 153, 0.1); border: 1px solid rgba(52, 211, 153, 0.25); }
+        .badge.desarrollo { color: var(--amber); background: rgba(251, 191, 36, 0.1); border: 1px solid rgba(251, 191, 36, 0.25); }
+        .badge.idea { color: var(--muted); background: rgba(148, 163, 184, 0.1); border: 1px solid rgba(148, 163, 184, 0.2); }
+        .badge.online { color: var(--green); }
+        .badge.offline { color: var(--rose); }
+
+        .sheet h2 { font-family: 'Space Grotesk', sans-serif; font-size: 1.45rem; line-height: 1.2; margin-bottom: 10px; }
+        .sheet p { color: #cbd5e1; font-size: 0.95rem; line-height: 1.6; }
+        .tags { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 14px; }
+        .tag { font-family: ui-monospace, Consolas, monospace; font-size: 0.72rem; padding: 3px 8px; border-radius: 6px; background: rgba(30, 41, 59, 0.9); color: #cbd5e1; }
+        .info { display: flex; justify-content: space-between; gap: 10px; margin-top: 16px; padding-top: 14px; border-top: 1px solid rgba(51, 65, 85, 0.6); font-size: 0.82rem; color: var(--muted); }
+
+        .actions { display: flex; gap: 10px; margin-top: 18px; }
+        .btn {
+            flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+            padding: 13px 16px; border-radius: 12px; font: inherit; font-size: 0.92rem; font-weight: 600;
+            cursor: pointer; text-decoration: none; border: 1px solid transparent; transition: filter 0.2s, background 0.2s;
+        }
+        .btn svg { width: 16px; height: 16px; }
+        .btn.primary { color: #fff; background: linear-gradient(135deg, var(--cyan), var(--indigo)); }
+        .btn.primary:hover { filter: brightness(1.1); }
+        .btn.primary[aria-disabled="true"] { opacity: 0.45; pointer-events: none; }
+        .btn.ghost { color: var(--text); background: rgba(30, 41, 59, 0.7); border-color: #334155; }
+        .btn.ghost:hover { background: rgba(51, 65, 85, 0.7); }
+
+        footer { border-top: 1px solid var(--line); padding: 22px 0; color: var(--dim); font-size: 0.8rem; line-height: 1.7; position: relative; z-index: 1; }
+        footer strong { color: var(--muted); font-weight: 600; }
+
+        @media (prefers-reduced-motion: reduce) {
+            *, *::before { animation: none !important; transition: none !important; }
+        }
+    </style>
+</head>
+<body>
+
+    <div class="orb a"></div>
+    <div class="orb b"></div>
+
+    <!-- ENCABEZADO -->
+    <header class="nav">
+        <div class="wrap">
+            <div class="logo"><span>
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <polygon points="12 2 2 7 12 12 22 7 12 2"></polygon>
+                    <polyline points="2 17 12 22 22 17"></polyline>
+                    <polyline points="2 12 12 17 22 12"></polyline>
+                </svg>
+            </span></div>
+            <div style="min-width: 0;">
+                <div class="brand-name">RBT <em>Digital Space</em></div>
+                <div class="brand-sub" id="member-name"></div>
+            </div>
+        </div>
+    </header>
+
+    <!-- PORTADA -->
+    <section class="hero">
+        <canvas id="network"></canvas>
+        <div class="wrap">
+            <span class="pill"><span class="dot"></span> Hub de Innovación y Tecnología Web</span>
+            <h1>Todos nuestros <span class="grad">pilotos</span> en un solo lugar.</h1>
+            <p class="lead">
+                Aprendemos construyendo proyectos web reales. Te invito a recorrer mi portafolio;
+                detrás de cada desarrollo hay una idea hecha realidad.
+            </p>
+            <div class="summary">
+                <span><b id="total">0</b>proyectos</span>
+                <span id="updated"></span>
+            </div>
+        </div>
+    </section>
+
+    <!-- PROYECTOS -->
+    <main>
+        <div class="wrap">
+            <label class="search">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"></circle><path d="M21 21l-4.3-4.3"></path></svg>
+                <input type="search" id="search" placeholder="Buscar proyecto…" autocomplete="off">
+            </label>
+
+            <div class="grid" id="grid"></div>
+
+            <div class="legend">
+                <span><i style="background: var(--green)"></i>Publicado</span>
+                <span><i style="background: var(--amber)"></i>En desarrollo</span>
+                <span><i style="background: var(--dim)"></i>Idea</span>
+            </div>
+        </div>
+    </main>
+
+    <footer>
+        <div class="wrap">
+            RBT Digital Space · Hub de Innovación<br>
+            Una iniciativa de <strong>RBT Digital Solutions E.I.R.L.</strong> © <span id="year"></span>
+        </div>
+    </footer>
+
+    <!-- VENTANA DE DETALLE -->
+    <div class="backdrop" id="backdrop" aria-hidden="true">
+        <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="d-title">
+            <div class="thumb" id="d-thumb"></div>
+            <button type="button" class="handle" id="d-handle" aria-label="Deslizar: arriba expande, abajo cierra"></button>
+            <button type="button" class="expand-btn" id="d-expand" aria-label="Expandir">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/></svg>
+            </button>
+            <div class="sheet-body">
+                <div class="badges" id="d-badges"></div>
+                <h2 id="d-title"></h2>
+                <p id="d-desc"></p>
+                <div class="tags" id="d-tags"></div>
+                <div class="info">
+                    <a class="code-link" id="d-code" target="_blank" rel="noopener noreferrer">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M16 18l6-6-6-6M8 6l-6 6 6 6"/></svg>
+                        <span id="d-code-text"></span>
+                    </a>
+                    <span id="d-date"></span>
+                </div>
+                <div class="actions">
+                    <a class="btn primary" id="d-go" target="_blank" rel="noopener noreferrer">
+                        Ir al proyecto
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 4h6v6M20 4l-9 9M19 14v5a1 1 0 01-1 1H5a1 1 0 01-1-1V6a1 1 0 011-1h5"/></svg>
+                    </a>
+                    <button type="button" class="btn ghost" id="d-close">Cerrar</button>
+                </div>
+                <section class="preview" id="d-preview" hidden>
+                    <div class="preview-label" id="d-preview-label">Vista previa</div>
+                    <div class="frame-box" id="d-frame-box"></div>
+                    <div class="frame-note">Solo para mirar. Para usarlo, toca «Ir al proyecto».</div>
+                </section>
+            </div>
+        </div>
+    </div>
+
+    <script>
+    /* =====================================================================
+       EDITA SOLO ESTA PARTE
+       ===================================================================== */
+
+    // Tu nombre completo: aparece debajo de "RBT Digital Space"
+    const INTEGRANTE = 'Jordan S. A.';
+
+    // Tu repositorio en GitHub: el enlace «…/proyecto» abre la carpeta de cada uno
+    const REPO = 'https://github.com/rbtdigitalspace/lab-eduardovs';
+    const RAMA = 'main';
+
+    /*
+     * Un bloque { ... } por proyecto. Campos:
+     *   codigo       P001, P002…
+     *   nombre       nombre visible
+     *   descripcion  qué hace (se ve al tocar la tarjeta)
+     *   url          carpeta del proyecto ("skill-check/") o URL completa
+     *   estado       publicado | desarrollo | idea
+     *   fecha        "AAAA-MM-DD"
+     *   tags         etiquetas cortas (opcional)
+     *   imagen       captura propia (opcional). Si no se indica, se busca
+     *                automáticamente "captura.png" dentro de la carpeta del proyecto.
+     *
+     * Orden: los más recientes primero. Cuando actualices un proyecto,
+     * cambia su fecha y subirá arriba solo.
+     */
+    const PROYECTOS = [
+        {
+            codigo: 'P001',
+            nombre: 'Login',
+            descripcion: 'Sistema de autentificación',
+            url: 'login/',
+            estado: 'desarrollo',
+            fecha: '2026-11-29',
+            tags: ['PHP', 'MySQL', 'Audio']
+        },
+        {
+            codigo: 'P002',
+            nombre: 'Scanner Video',
+            descripcion: 'Sistema que permite escanear una URL para identificar videos que posteriormente podremos descargar',
+            url: 'scanner-video/',
+            estado: 'desarrollo',
+            fecha: '2026-11-26',
+            tags: ['JavaScript', 'Canvas']
+        },
+        {
+            codigo: 'P003',
+            nombre: 'Video Scanner',
+            descripcion: 'Detecta los videos de una página, indica si están libres o protegidos y arma el script para descargarlos en Google Colab.',
+            url: 'video-scanner/',
+            estado: 'desarrollo',
+            fecha: '2026-11-28',
+            tags: ['PHP', 'cURL', 'Colab']
+        },
+        {
+            codigo: 'P005',
+            nombre: 'Catálogo de videos',
+            descripcion: 'Guarda enlaces de videos por plataforma y genera el código para descargarlos en Google Colab.',
+            url: 'catalogo-videos/',
+            estado: 'idea',
+            fecha: '2026-11-24',
+            tags: ['JavaScript', 'Colab']
+        },
+        {
+            codigo: 'P006',
+            nombre: 'Quiz multijugador',
+            descripcion: 'Preguntas en vivo para jugar en grupo desde el celular, con ranking y métricas de uso del hosting.',
+            url: 'quiz/',
+            estado: 'idea',
+            fecha: '2026-11-23',
+            tags: ['PHP', 'MySQL', 'Tiempo real']
+        },
+        {
+            codigo: 'P004',
+            nombre: 'Orientación vocacional',
+            descripcion: 'Conversación con IA que sugiere carreras según intereses, sin parecer un test largo.',
+            url: '',
+            estado: 'idea',
+            fecha: '2026-11-28',
+            tags: ['PHP', 'API de IA']
+        }
+    ];
+    /* ===================== FIN DE LO EDITABLE ===================== */
+
+    const $ = id => document.getElementById(id);
+    const ESTADOS = { publicado: 'Publicado', desarrollo: 'En desarrollo', idea: 'Idea' };
+    const PALETAS = [
+        ['#06b6d4', '#6366f1'], ['#8b5cf6', '#ec4899'], ['#10b981', '#06b6d4'],
+        ['#f59e0b', '#ef4444'], ['#6366f1', '#8b5cf6'], ['#14b8a6', '#3b82f6'],
+        ['#f97316', '#db2777'], ['#22c55e', '#84cc16']
+    ];
+
+    function hash(texto) {
+        let h = 0;
+        for (const c of texto) h = (h * 31 + c.charCodeAt(0)) >>> 0;
+        return h;
+    }
+
+    function iniciales(nombre) {
+        return nombre.split(/\s+/).filter(Boolean).slice(0, 2).map(p => p[0].toUpperCase()).join('');
+    }
+
+    function fecha(iso) {
+        const d = new Date(iso + 'T00:00:00');
+        return isNaN(d) ? '' : d.toLocaleDateString('es-PE', { day: '2-digit', month: 'short', year: 'numeric' });
+    }
+
+    function normalizar(t) {
+        return (t || '').toString().toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
+    }
+
+    function el(tag, clase, texto) {
+        const e = document.createElement(tag);
+        if (clase) e.className = clase;
+        if (texto !== undefined) e.textContent = texto;
+        return e;
+    }
+
+    /** Carpeta del proyecto si la URL es relativa: "skill-check/" → "skill-check" */
+    function carpeta(p) {
+        if (!p.url || /^[a-z]+:\/\//i.test(p.url) || p.url.startsWith('/')) return '';
+        return p.url.replace(/^\.\//, '').replace(/\/+$/, '');
+    }
+
+    /** Miniatura: captura si existe (propia o captura.png); si no, degradado con iniciales */
+    function pintarMiniatura(caja, p) {
+        caja.querySelectorAll('img, .initials').forEach(n => n.remove());
+        const [a, b] = PALETAS[hash(p.codigo + p.nombre) % PALETAS.length];
+        caja.style.background = `linear-gradient(135deg, ${a}, ${b})`;
+        const foto = p.imagen || (carpeta(p) ? carpeta(p) + '/captura.png' : '');
+        if (foto) {
+            const img = el('img');
+            img.src = foto;
+            img.alt = '';
+            img.loading = 'lazy';
+            img.onerror = () => { img.remove(); caja.appendChild(el('span', 'initials', iniciales(p.nombre))); };
+            caja.appendChild(img);
+        } else {
+            caja.appendChild(el('span', 'initials', iniciales(p.nombre)));
+        }
+    }
+
+    function tarjeta(p, i) {
+        const t = el('button', 'tile');
+        t.type = 'button';
+        t.style.animationDelay = Math.min(i * 30, 300) + 'ms';
+        t.setAttribute('aria-label', p.nombre + ' — ver detalle');
+
+        const thumb = el('div', 'thumb');
+        pintarMiniatura(thumb, p);
+        thumb.appendChild(el('span', 'code', p.codigo));
+        const st = el('span', 'st ' + p.estado);
+        st.title = ESTADOS[p.estado] || p.estado;
+        thumb.appendChild(st);
+        t.appendChild(thumb);
+
+        const body = el('div', 'tile-body');
+        body.appendChild(el('h3', '', p.nombre));
+        body.appendChild(el('div', 'meta', fecha(p.fecha)));
+        t.appendChild(body);
+
+        t.addEventListener('click', () => abrir(p, t));
+        return t;
+    }
+
+    function render() {
+        const q = normalizar($('search').value);
+        const lista = PROYECTOS
+            .filter(p => !q || normalizar([p.codigo, p.nombre, p.descripcion, (p.tags || []).join(' ')].join(' ')).includes(q))
+            .sort((a, b) => (b.fecha || '').localeCompare(a.fecha || '')       // más recientes primero
+                         || (b.codigo || '').localeCompare(a.codigo || '')); // misma fecha: código más alto
+
+        const grid = $('grid');
+        grid.innerHTML = '';
+        if (!lista.length) {
+            grid.appendChild(el('div', 'empty', 'No hay proyectos con ese nombre.'));
+            return;
+        }
+        lista.forEach((p, i) => grid.appendChild(tarjeta(p, i)));
+    }
+
+    /* ---------- Ventana de detalle ---------- */
+    let origen = null;
+    let actual = null;
+
+    function abrir(p, desde) {
+        origen = desde;
+        pintarMiniatura($('d-thumb'), p);
+
+        const badges = $('d-badges');
+        badges.innerHTML = '';
+        badges.appendChild(el('span', 'badge code', p.codigo));
+        badges.appendChild(el('span', 'badge ' + p.estado, ESTADOS[p.estado] || p.estado));
+
+        $('d-title').textContent = p.nombre;
+        $('d-desc').textContent = p.descripcion || '';
+
+        const tags = $('d-tags');
+        tags.innerHTML = '';
+        (p.tags || []).forEach(t => tags.appendChild(el('span', 'tag', t)));
+
+        actual = p;
+        const dir = carpeta(p);
+        const code = $('d-code');
+        if (dir && REPO) {
+            code.href = `${REPO.replace(/\/+$/, '')}/tree/${RAMA}/${dir}`;
+            $('d-code-text').textContent = 'GitHub · …/' + dir;
+            code.hidden = false;
+        } else {
+            code.hidden = true;
+        }
+        $('d-date').textContent = fecha(p.fecha);
+
+        const go = $('d-go');
+        if (p.url && p.estado !== 'idea') {
+            go.href = p.url;
+            go.removeAttribute('aria-disabled');
+            go.firstChild.textContent = 'Ir al proyecto ';
+            verificar(p.url, badges);
+        } else {
+            go.removeAttribute('href');
+            go.setAttribute('aria-disabled', 'true');
+            go.firstChild.textContent = 'Próximamente ';
+        }
+
+        $('backdrop').classList.add('open');
+        $('backdrop').setAttribute('aria-hidden', 'false');
+        document.body.classList.add('modal-open');
+        setTimeout(() => $('d-close').focus(), 50);
+    }
+
+    function cerrar() {
+        colapsar();
+        $('backdrop').classList.remove('open');
+        $('backdrop').setAttribute('aria-hidden', 'true');
+        document.body.classList.remove('modal-open');
+        if (origen) origen.focus();
+    }
+
+    // Revisa si la carpeta del proyecto responde (solo funciona ya publicado en el hosting)
+    function verificar(url, badges) {
+        if (!location.protocol.startsWith('http')) return;
+        const destino = new URL(url, location.href);
+        if (destino.origin !== location.origin) return;
+        fetch(destino.href, { method: 'HEAD', cache: 'no-store' })
+            .then(r => badges.appendChild(el('span', 'badge ' + (r.ok ? 'online' : 'offline'), r.ok ? '● En línea' : '● No responde')))
+            .catch(() => badges.appendChild(el('span', 'badge offline', '● No responde')));
+    }
+
+    /* ---------- Expandir / colapsar con vista previa en vivo ---------- */
+    const sheet = document.querySelector('.sheet');
+
+    function expandir() {
+        if (sheet.classList.contains('expanded')) return;
+        sheet.classList.add('expanded');
+        $('d-expand').setAttribute('aria-label', 'Reducir');
+        mostrarVistaPrevia();
+    }
+
+    function colapsar() {
+        sheet.classList.remove('expanded');
+        $('d-expand').setAttribute('aria-label', 'Expandir');
+        $('d-preview').hidden = true;
+        $('d-frame-box').innerHTML = '';   // descarga el proyecto: no consume nada al cerrar
+        sheet.scrollTop = 0;
+    }
+
+    function mostrarVistaPrevia() {
+        const p = actual;
+        if (!p || !p.url || p.estado === 'idea') return;
+        const caja = $('d-frame-box');
+        caja.innerHTML = '';
+        caja.style.height = '';
+        $('d-preview').hidden = false;
+
+        // 1º la captura del proyecto (imagen fija); si no existe, la página en vivo bloqueada
+        const dir = carpeta(p);
+        const foto = p.imagen || (dir ? dir + '/captura.png' : '');
+        if (!foto) return vistaEnVivo(p);
+
+        const img = el('img');
+        img.alt = 'Captura de ' + p.nombre;
+        img.onload = () => { $('d-preview-label').textContent = 'Captura del proyecto'; };
+        img.onerror = () => { img.remove(); vistaEnVivo(p); };
+        img.src = foto;
+        caja.appendChild(img);
+    }
+
+    function vistaEnVivo(p) {
+        if (actual !== p) return;
+        const caja = $('d-frame-box');
+        caja.innerHTML = '';
+        $('d-preview-label').textContent = 'Vista previa en vivo';
+        const frame = el('iframe');
+        frame.title = 'Vista previa de ' + p.nombre;
+        frame.setAttribute('tabindex', '-1');
+        frame.setAttribute('aria-hidden', 'true');
+        frame.onload = () => {
+            // Si el proyecto no permite mostrarse dentro de otra página, se avisa en vez de dejar un recuadro en blanco
+            let bloqueado = false;
+            try {
+                const d = frame.contentDocument;
+                bloqueado = !d || d.URL === 'about:blank';
+            } catch (e) {
+                bloqueado = true;
+            }
+            if (bloqueado) sinVistaPrevia();
+        };
+        frame.src = p.url;
+        caja.appendChild(frame);
+        escalarVistaPrevia();
+    }
+
+    function sinVistaPrevia() {
+        $('d-preview-label').textContent = 'Vista previa';
+        const caja = $('d-frame-box');
+        caja.innerHTML = '';
+        caja.style.height = '';
+        caja.appendChild(el('div', 'no-preview', 'Este proyecto no permite vista previa. Sube una captura.png a su carpeta o toca «Ir al proyecto».'));
+    }
+
+    // Celular: se ve como pantalla de celular. Computadora: como pantalla de escritorio.
+    function escalarVistaPrevia() {
+        const caja = $('d-frame-box');
+        const frame = caja.querySelector('iframe');
+        if (!frame) return;
+        const movil = window.innerWidth < 640;
+        const ancho = movil ? 390 : 1280;
+        const alto = movil ? 720 : 800;
+        const escala = caja.clientWidth / ancho;
+        frame.style.width = ancho + 'px';
+        frame.style.height = alto + 'px';
+        frame.style.transform = `scale(${escala})`;
+        caja.style.height = Math.round(alto * escala) + 'px';
+    }
+    window.addEventListener('resize', escalarVistaPrevia);
+
+    $('d-expand').addEventListener('click', () => sheet.classList.contains('expanded') ? colapsar() : expandir());
+    $('d-handle').addEventListener('click', () => sheet.classList.contains('expanded') ? colapsar() : expandir());
+
+    // Deslizar: hacia arriba expande, hacia abajo reduce o cierra
+    let inicioY = null, delta = 0;
+    sheet.addEventListener('touchstart', e => {
+        const enCabecera = e.target.closest('.thumb, .handle, .expand-btn');
+        if (!enCabecera && sheet.scrollTop > 0) { inicioY = null; return; }
+        inicioY = e.touches[0].clientY;
+        delta = 0;
+    }, { passive: true });
+
+    sheet.addEventListener('touchmove', e => {
+        if (inicioY === null) return;
+        delta = e.touches[0].clientY - inicioY;
+        const expandido = sheet.classList.contains('expanded');
+        if (delta > 0 && sheet.scrollTop <= 0) {
+            e.preventDefault();
+            sheet.classList.add('dragging');
+            sheet.style.transform = `translateY(${delta}px)`;
+        } else if (delta < 0 && !expandido) {
+            e.preventDefault();
+            sheet.classList.add('dragging');
+            sheet.style.transform = `translateY(${delta * 0.25}px)`;
+        }
+    }, { passive: false });
+
+    sheet.addEventListener('touchend', () => {
+        if (inicioY === null) return;
+        sheet.classList.remove('dragging');
+        sheet.style.transform = '';
+        const expandido = sheet.classList.contains('expanded');
+        if (delta > 90) {
+            expandido ? colapsar() : cerrar();
+        } else if (delta < -50 && !expandido) {
+            expandir();
+        }
+        inicioY = null;
+        delta = 0;
+    });
+
+    $('d-close').addEventListener('click', cerrar);
+    $('backdrop').addEventListener('click', e => { if (e.target === $('backdrop')) cerrar(); });
+    document.addEventListener('keydown', e => { if (e.key === 'Escape' && $('backdrop').classList.contains('open')) cerrar(); });
+
+    /* ---------- Arranque ---------- */
+    $('member-name').textContent = INTEGRANTE;
+    document.title = 'RBT Digital Space | ' + INTEGRANTE;
+    $('year').textContent = new Date().getFullYear();
+    $('total').textContent = PROYECTOS.length;
+    const ultima = PROYECTOS.map(p => p.fecha).filter(Boolean).sort().pop();
+    if (ultima) $('updated').textContent = 'Actualizado ' + fecha(ultima);
+    $('search').addEventListener('input', render);
+    render();
+
+    /* ---------- Fondo decorativo: red de nodos ---------- */
+    (() => {
+        const canvas = $('network');
+        const ctx = canvas.getContext('2d');
+        const hero = canvas.parentElement;
+        const mouse = { x: null, y: null, r: 140 };
+        const quieto = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        let w, h, nodos = [];
+
+        function ajustar() {
+            const dpr = window.devicePixelRatio || 1;
+            w = hero.offsetWidth; h = hero.offsetHeight;
+            canvas.width = w * dpr; canvas.height = h * dpr;
+            ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+            const n = Math.min(Math.floor(w * h / 18000), 60);
+            const colores = ['#06b6d4', '#6366f1', '#8b5cf6'];
+            nodos = Array.from({ length: n }, () => ({
+                x: Math.random() * w, y: Math.random() * h,
+                vx: (Math.random() - 0.5) * 0.45, vy: (Math.random() - 0.5) * 0.45,
+                r: Math.random() * 2 + 1.2, c: colores[Math.floor(Math.random() * 3)]
+            }));
+        }
+
+        function cuadro() {
+            ctx.clearRect(0, 0, w, h);
+            for (let i = 0; i < nodos.length; i++) {
+                const a = nodos[i];
+                if (!quieto) {
+                    a.x += a.vx; a.y += a.vy;
+                    if (a.x < 0 || a.x > w) a.vx *= -1;
+                    if (a.y < 0 || a.y > h) a.vy *= -1;
+                }
+                ctx.beginPath(); ctx.arc(a.x, a.y, a.r, 0, Math.PI * 2); ctx.fillStyle = a.c; ctx.fill();
+                for (let j = i + 1; j < nodos.length; j++) {
+                    const b = nodos[j], d = Math.hypot(a.x - b.x, a.y - b.y);
+                    if (d < 120) {
+                        ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y);
+                        ctx.strokeStyle = `rgba(99,102,241,${(1 - d / 120) * 0.28})`; ctx.lineWidth = 1; ctx.stroke();
+                    }
+                }
+                if (mouse.x !== null) {
+                    const d = Math.hypot(a.x - mouse.x, a.y - mouse.y);
+                    if (d < mouse.r) {
+                        ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(mouse.x, mouse.y);
+                        ctx.strokeStyle = `rgba(6,182,212,${(1 - d / mouse.r) * 0.55})`; ctx.lineWidth = 1; ctx.stroke();
+                    }
+                }
+            }
+            requestAnimationFrame(cuadro);
+        }
+
+        hero.addEventListener('mousemove', e => {
+            const r = canvas.getBoundingClientRect();
+            mouse.x = e.clientX - r.left; mouse.y = e.clientY - r.top;
+        });
+        hero.addEventListener('mouseleave', () => { mouse.x = mouse.y = null; });
+        let t; window.addEventListener('resize', () => { clearTimeout(t); t = setTimeout(ajustar, 150); });
+        ajustar(); cuadro();
+    })();
+    </script>
+</body>
+</html>
