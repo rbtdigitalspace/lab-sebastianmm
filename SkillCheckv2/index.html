@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Skill Check v2</title>
+  <link rel="stylesheet" href="css/estilos.css?v=5" />
+</head>
+<body>
+  <main class="app-container">
+    <header class="top-bar">
+      <div>
+        <h1>Skill Check v2</h1>
+        <p id="device-banner" class="device-badge" role="status" aria-live="polite">
+          Detectando dispositivo...
+        </p>
+      </div>
+      <div class="header-actions">
+        <button type="button" id="btn-music-toggle" class="btn btn-secondary hidden">
+          ▶ Música
+        </button>
+        <button type="button" id="btn-open-theme" class="btn btn-secondary">
+          Personalizar
+        </button>
+        <button type="button" id="btn-open-config" class="btn btn-secondary">
+          Controles
+        </button>
+      </div>
+    </header>
+
+    <section class="stats-grid" aria-label="Estadísticas">
+      <div class="stat-card">
+        <span>Racha</span>
+        <strong id="stat-streak">0</strong>
+      </div>
+      <div class="stat-card">
+        <span>Correctos</span>
+        <strong id="stat-perfect" class="c-perfect">0</strong>
+      </div>
+      <div class="stat-card">
+        <span>Regulares</span>
+        <strong id="stat-good" class="c-good">0</strong>
+      </div>
+      <div class="stat-card">
+        <span>Fallos</span>
+        <strong id="stat-fail" class="c-fail">0</strong>
+      </div>
+    </section>
+
+    <section class="arena-section">
+      <div class="canvas-box">
+        <canvas id="skill-canvas" width="280" height="280"></canvas>
+        <div id="center-indicator" class="center-indicator">
+          <span id="action-hint">Tab</span>
+          <span id="sequence-display" class="sequence-display hidden"></span>
+        </div>
+      </div>
+
+      <button type="button" id="btn-touch-stop" class="btn btn-touch mobile-only">
+        TOCAR PARA DETENER
+      </button>
+
+      <div id="feedback-box" class="feedback-box">
+        Pulsa "Iniciar ronda" o ejecuta tu acción para comenzar.
+      </div>
+    </section>
+
+    <section class="controls-bar">
+      <label class="field-inline">
+        <span>Modo de dificultad:</span>
+        <select id="difficulty-select">
+          <option value="normal">Normal (1 tecla)</option>
+          <option value="fast">Rápido (1 tecla)</option>
+          <option value="sequence">Secuencia de teclas (Opcional)</option>
+        </select>
+      </label>
+
+      <div class="action-buttons">
+        <button type="button" id="btn-pause" class="btn btn-secondary">
+          Pausar
+        </button>
+        <button type="button" id="btn-start" class="btn btn-primary">
+          Iniciar ronda
+        </button>
+      </div>
+    </section>
+  </main>
+
+  <!-- Panel de configuración de teclas -->
+  <aside id="config-panel" class="config-drawer hidden" aria-label="Configuración de controles">
+    <div class="config-card">
+      <div class="config-header">
+        <h2>Configurar controles</h2>
+        <button type="button" id="btn-close-config" class="btn-icon" aria-label="Cerrar">✕</button>
+      </div>
+
+      <div class="binding-row">
+        <div>
+          <div class="binding-title">Detener aguja</div>
+          <div id="current-binding-label" class="binding-value">Tab</div>
+        </div>
+        <button type="button" id="btn-change-key" class="btn btn-secondary">Cambiar</button>
+      </div>
+
+      <div id="sequence-config-box" class="sequence-config">
+        <div class="binding-title">Secuencia (modo Secuencia)</div>
+        <p class="help-text">
+          Define cuántas teclas se deben pulsar en orden antes de salir de la zona (2 a 4).
+        </p>
+        <div class="seq-controls">
+          <select id="sequence-length">
+            <option value="2">2 teclas (ej. A → S)</option>
+            <option value="3">3 teclas</option>
+            <option value="4">4 teclas</option>
+          </select>
+          <button type="button" id="btn-record-sequence" class="btn btn-secondary">
+            Grabar secuencia
+          </button>
+        </div>
+        <div id="sequence-preview" class="sequence-preview">KeyA → KeyS</div>
+      </div>
+
+      <p id="config-message" class="config-message" role="alert"></p>
+
+      <div class="config-footer">
+        <button type="button" id="btn-reset-keys" class="btn btn-danger">Restablecer</button>
+        <button type="button" id="btn-save-close" class="btn btn-primary">Listo</button>
+      </div>
+    </div>
+  </aside>
+
+  <!-- Panel de personalización (Imagen de fondo y Música) -->
+  <aside id="theme-panel" class="config-drawer hidden" aria-label="Personalizar apariencia y música">
+    <div class="config-card">
+      <div class="config-header">
+        <h2>Personalizar página</h2>
+        <button type="button" id="btn-close-theme" class="btn-icon" aria-label="Cerrar">✕</button>
+      </div>
+
+      <div class="sequence-config">
+        <div class="binding-title">Imagen de fondo</div>
+        <p id="bg-file-status" class="help-text">Ninguna imagen seleccionada.</p>
+        <div class="seq-controls">
+          <label class="btn btn-secondary file-btn">
+            Elegir imagen
+            <input type="file" id="input-bg-file" accept="image/*" hidden />
+          </label>
+          <button type="button" id="btn-clear-bg" class="btn btn-danger">Quitar fondo</button>
+        </div>
+      </div>
+
+      <div class="sequence-config">
+        <div class="binding-title">Música de fondo</div>
+        <p id="audio-file-status" class="help-text">Ninguna canción seleccionada.</p>
+        <div class="seq-controls">
+          <label class="btn btn-secondary file-btn">
+            Elegir música
+            <input type="file" id="input-audio-file" accept="audio/*" hidden />
+          </label>
+          <button type="button" id="btn-modal-music-play" class="btn btn-secondary" disabled>
+            Reproducir música
+          </button>
+          <button type="button" id="btn-clear-audio" class="btn btn-danger">Quitar música</button>
+        </div>
+        <label class="volume-row">
+          <span>Volumen:</span>
+          <input type="range" id="input-music-volume" min="0" max="1" step="0.05" value="0.4" />
+        </label>
+      </div>
+
+      <p id="theme-message" class="config-message" role="status"></p>
+
+      <div class="config-footer">
+        <span></span>
+        <button type="button" id="btn-done-theme" class="btn btn-primary">Listo</button>
+      </div>
+    </div>
+  </aside>
+
+  <!-- Carga modular -->
+  <script src="js/modulo-dispositivo.js?v=5"></script>
+  <script src="js/modulo-teclas.js?v=5"></script>
+  <script src="js/modulo-personalizacion.js?v=5"></script>
+  <script src="js/juego.js?v=5"></script>
+</body>
+</html>
