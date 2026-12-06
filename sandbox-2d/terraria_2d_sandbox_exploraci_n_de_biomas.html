@@ -1,0 +1,2200 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Terraria 2D Sandbox - Exploración de Biomas</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+    <style>
+        * {
+            box-sizing: border-box;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+        body, html {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            background-color: #0f172a;
+            font-family: 'Inter', sans-serif;
+        }
+        .pixel-font {
+            font-family: 'Press Start 2P', monospace;
+        }
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+            image-rendering: pixelated;
+        }
+        /* Estilo de paneles tipo Terraria */
+        .terraria-panel {
+            background: rgba(23, 30, 54, 0.92);
+            border: 3px solid #4a5c96;
+            box-shadow: 0 8px 32px rgba(0, 0, 0, 0.65), inset 0 0 12px rgba(100, 130, 220, 0.25);
+            backdrop-filter: blur(6px);
+        }
+        .terraria-btn {
+            background: linear-gradient(180deg, #3b4d80 0%, #263359 100%);
+            border: 2px solid #6b82c4;
+            color: #ffffff;
+            transition: all 0.15s ease;
+            box-shadow: 0 3px 0 #161e36;
+        }
+        .terraria-btn:hover:not(:disabled) {
+            background: linear-gradient(180deg, #4f66a6 0%, #334475 100%);
+            border-color: #fbbf24;
+            transform: translateY(-1px);
+        }
+        .terraria-btn:active:not(:disabled) {
+            transform: translateY(2px);
+            box-shadow: 0 1px 0 #161e36;
+        }
+        .terraria-btn:disabled {
+            opacity: 0.45;
+            cursor: not-allowed;
+        }
+        .hotbar-slot {
+            background: rgba(30, 41, 75, 0.85);
+            border: 2px solid #5267a3;
+            transition: transform 0.1s, border-color 0.1s, background-color 0.1s;
+        }
+        .hotbar-slot.active {
+            background: rgba(217, 155, 38, 0.35);
+            border-color: #fbbf24;
+            transform: scale(1.08);
+            box-shadow: 0 0 12px rgba(251, 191, 36, 0.5);
+        }
+        /* Scrollbar personalizada */
+        ::-webkit-scrollbar {
+            width: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: rgba(15, 23, 42, 0.5);
+            border-radius: 4px;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #4a5c96;
+            border-radius: 4px;
+        }
+    </style>
+</head>
+<body class="text-slate-100">
+
+    <!-- Lienzo principal del juego -->
+    <canvas id="gameCanvas"></canvas>
+
+    <!-- HUD EN PARTIDA (Oculto en el menú principal) -->
+    <div id="gameHud" class="hidden pointer-events-none fixed inset-0 flex flex-col justify-between p-3 sm:p-4 z-10">
+        
+        <!-- Fila Superior: Hotbar, Bioma/Hora, Vida y Botones Rápidos -->
+        <div class="flex flex-wrap items-start justify-between gap-2 w-full">
+            
+            <!-- Izquierda: Hotbar (8 slots) + Indicador de Bioma -->
+            <div class="flex flex-col gap-2 pointer-events-auto">
+                <div id="hotbarContainer" class="flex items-center gap-1.5 sm:gap-2 p-1.5 rounded-xl bg-slate-900/75 border border-slate-700/80 shadow-lg">
+                    <!-- Slots generados por JS -->
+                </div>
+                <div class="flex items-center gap-2 text-xs sm:text-sm bg-slate-900/75 border border-slate-700/80 px-3 py-1.5 rounded-lg w-fit shadow">
+                    <span id="biomeIcon" class="text-base">🌲</span>
+                    <span class="font-semibold text-amber-300" id="biomeName">Bosque</span>
+                    <span class="text-slate-500">|</span>
+                    <span id="timeIcon">☀️</span>
+                    <span id="timeText" class="text-slate-200 font-mono">12:00</span>
+                    <span class="text-slate-500 hidden sm:inline">|</span>
+                    <span id="coordsText" class="text-slate-400 font-mono text-xs hidden sm:inline">X:0 Y:0</span>
+                </div>
+            </div>
+
+            <!-- Derecha: Barra de Vida, Minimapa y Botones de Sistema -->
+            <div class="flex flex-col items-end gap-2 pointer-events-auto">
+                <div class="flex items-center gap-2">
+                    <!-- Barra de Vida -->
+                    <div class="bg-slate-900/85 border border-slate-700 px-3 py-1.5 rounded-xl flex items-center gap-2 shadow-lg">
+                        <span class="text-red-500 text-lg animate-pulse">❤️</span>
+                        <div class="w-28 sm:w-36 h-4 bg-slate-800 rounded-full overflow-hidden border border-slate-600 relative">
+                            <div id="hpBarFill" class="h-full bg-gradient-to-r from-red-600 to-rose-400 transition-all duration-150" style="width: 100%;"></div>
+                            <span id="hpText" class="absolute inset-0 flex items-center justify-center text-[10px] font-bold text-white drop-shadow">100 / 100</span>
+                        </div>
+                    </div>
+
+                    <!-- Botón Guardar Rápido -->
+                    <button id="btnQuickSave" title="Guardar Partida (F5)" class="terraria-btn px-3 py-2 rounded-xl text-xs sm:text-sm font-bold flex items-center gap-1.5 cursor-pointer">
+                        <span>💾</span>
+                        <span class="hidden md:inline">Guardar</span>
+                    </button>
+
+                    <!-- Botón Menú / Pausa -->
+                    <button id="btnOpenMenu" title="Menú de Pausa y Guardado (ESC)" class="terraria-btn px-3 py-2 rounded-xl text-xs sm:text-sm font-bold flex items-center gap-1.5 cursor-pointer">
+                        <span>⚙️</span>
+                        <span class="hidden md:inline">Menú</span>
+                    </button>
+                </div>
+
+                <!-- Minimapa -->
+                <div class="bg-slate-900/85 border-2 border-slate-600 rounded-xl p-1 shadow-lg hidden sm:block">
+                    <canvas id="minimapCanvas" width="180" height="68" class="rounded-lg block"></canvas>
+                </div>
+            </div>
+        </div>
+
+        <!-- Notificación Flotante (Toast) -->
+        <div id="toastNotification" class="self-center bg-slate-900/90 border border-amber-400/80 text-amber-200 px-4 py-2 rounded-full text-xs sm:text-sm font-semibold shadow-xl opacity-0 transition-opacity duration-300 pointer-events-none">
+            Partida guardada correctamente
+        </div>
+
+        <!-- Fila Inferior: Ayuda de Controles y Controles Táctiles para Móvil -->
+        <div class="flex flex-col sm:flex-row items-center justify-between gap-2 w-full">
+            <!-- Leyenda de controles en escritorio -->
+            <div class="hidden md:flex items-center gap-3 bg-slate-900/75 border border-slate-700/80 px-3.5 py-1.5 rounded-xl text-xs text-slate-300 pointer-events-auto">
+                <span><kbd class="bg-slate-800 px-1.5 py-0.5 rounded border border-slate-600 text-amber-300">A/D</kbd> Mover</span>
+                <span><kbd class="bg-slate-800 px-1.5 py-0.5 rounded border border-slate-600 text-amber-300">Espacio/W</kbd> Saltar</span>
+                <span><kbd class="bg-slate-800 px-1.5 py-0.5 rounded border border-slate-600 text-amber-300">Clic Izq</kbd> Atacar / Minar</span>
+                <span><kbd class="bg-slate-800 px-1.5 py-0.5 rounded border border-slate-600 text-amber-300">Clic Der</kbd> Colocar Bloque</span>
+                <span><kbd class="bg-slate-800 px-1.5 py-0.5 rounded border border-slate-600 text-amber-300">1-8 / Rueda</kbd> Inventario</span>
+            </div>
+
+            <!-- Controles Táctiles (Visibles en pantallas táctiles o pequeñas) -->
+            <div id="mobileControls" class="flex md:hidden items-center justify-between w-full pointer-events-auto px-1 pb-1">
+                <div class="flex gap-2">
+                    <button id="touchLeft" class="w-12 h-12 rounded-2xl bg-slate-800/85 border-2 border-slate-500 active:bg-amber-500/40 flex items-center justify-center text-xl font-bold">◀</button>
+                    <button id="touchRight" class="w-12 h-12 rounded-2xl bg-slate-800/85 border-2 border-slate-500 active:bg-amber-500/40 flex items-center justify-center text-xl font-bold">▶</button>
+                </div>
+                <div class="flex gap-2">
+                    <button id="touchModeToggle" class="px-3 h-12 rounded-2xl bg-slate-800/85 border-2 border-amber-400 text-xs font-bold text-amber-300">Modo: Minar/Atacar</button>
+                    <button id="touchJump" class="w-14 h-12 rounded-2xl bg-slate-800/85 border-2 border-slate-500 active:bg-amber-500/40 flex items-center justify-center text-sm font-bold">SALTO</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- PANTALLA DE INICIO / GESTOR DE PERSONAJES Y MUNDOS -->
+    <div id="mainMenuOverlay" class="fixed inset-0 z-30 flex items-center justify-center p-3 sm:p-6 bg-slate-950/80 backdrop-blur-sm overflow-y-auto">
+        <div class="terraria-panel rounded-2xl w-full max-w-4xl p-5 sm:p-7 flex flex-col gap-5 my-auto">
+            
+            <!-- Encabezado -->
+            <div class="text-center border-b border-slate-700/80 pb-4">
+                <h1 class="pixel-font text-xl sm:text-3xl text-amber-400 drop-shadow-[0_3px_0_rgba(0,0,0,0.9)] tracking-wide">
+                    TERRA-EXPLORER 2D
+                </h1>
+                <p class="text-xs sm:text-sm text-slate-300 mt-2">
+                    Explora biomas procedurales, recolecta recursos, combate criaturas y guarda tus mundos.
+                </p>
+            </div>
+
+            <!-- Grid de Selección: Personaje (Izquierda) y Mundo (Derecha) -->
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-5">
+                
+                <!-- COLUMNA 1: PERSONAJE -->
+                <div class="bg-slate-900/70 border border-slate-700 rounded-xl p-4 flex flex-col gap-3">
+                    <div class="flex items-center justify-between">
+                        <h2 class="font-bold text-amber-300 flex items-center gap-2 text-sm sm:text-base">
+                            <span>🧙‍♂️</span> 1. Selecciona Personaje
+                        </h2>
+                        <button id="btnNewCharForm" class="text-xs bg-emerald-600/80 hover:bg-emerald-500 text-white px-2.5 py-1 rounded-lg font-semibold cursor-pointer">
+                            + Nuevo
+                        </button>
+                    </div>
+
+                    <!-- Formulario Crear Personaje (colapsable) -->
+                    <div id="newCharBox" class="hidden bg-slate-800/90 border border-slate-600 rounded-lg p-3 flex flex-col gap-2.5">
+                        <input type="text" id="inputCharName" maxlength="16" placeholder="Nombre del héroe..." class="w-full bg-slate-950 border border-slate-600 rounded-lg px-3 py-1.5 text-sm text-white focus:outline-none focus:border-amber-400">
+                        <div class="flex items-center justify-between gap-2 text-xs">
+                            <label class="flex items-center gap-1.5">
+                                <span>Camisa:</span>
+                                <input type="color" id="inputShirtColor" value="#3b82f6" class="w-7 h-7 rounded cursor-pointer bg-transparent border-0">
+                            </label>
+                            <label class="flex items-center gap-1.5">
+                                <span>Pantalón:</span>
+                                <input type="color" id="inputPantsColor" value="#1e3a8a" class="w-7 h-7 rounded cursor-pointer bg-transparent border-0">
+                            </label>
+                            <label class="flex items-center gap-1.5">
+                                <span>Cabello:</span>
+                                <input type="color" id="inputHairColor" value="#78350f" class="w-7 h-7 rounded cursor-pointer bg-transparent border-0">
+                            </label>
+                        </div>
+                        <div class="flex justify-end gap-2 mt-1">
+                            <button id="btnCancelChar" class="px-2.5 py-1 text-xs rounded bg-slate-700 hover:bg-slate-600 cursor-pointer">Cancelar</button>
+                            <button id="btnCreateChar" class="px-3 py-1 text-xs rounded bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold cursor-pointer">Crear Personaje</button>
+                        </div>
+                    </div>
+
+                    <!-- Lista de Personajes Guardados -->
+                    <div id="charList" class="flex flex-col gap-2 max-h-52 overflow-y-auto pr-1">
+                        <!-- Renderizado dinámico -->
+                    </div>
+                </div>
+
+                <!-- COLUMNA 2: MUNDO -->
+                <div class="bg-slate-900/70 border border-slate-700 rounded-xl p-4 flex flex-col gap-3">
+                    <div class="flex items-center justify-between">
+                        <h2 class="font-bold text-amber-300 flex items-center gap-2 text-sm sm:text-base">
+                            <span>🌍</span> 2. Selecciona Mundo
+                        </h2>
+                        <button id="btnNewWorldForm" class="text-xs bg-emerald-600/80 hover:bg-emerald-500 text-white px-2.5 py-1 rounded-lg font-semibold cursor-pointer">
+                            + Nuevo
+                        </button>
+                    </div>
+
+                    <!-- Formulario Crear Mundo (colapsable) -->
+                    <div id="newWorldBox" class="hidden bg-slate-800/90 border border-slate-600 rounded-lg p-3 flex flex-col gap-2.5">
+                        <input type="text" id="inputWorldName" maxlength="20" placeholder="Nombre del mundo..." class="w-full bg-slate-950 border border-slate-600 rounded-lg px-3 py-1.5 text-sm text-white focus:outline-none focus:border-amber-400">
+                        <div class="flex gap-2">
+                            <input type="text" id="inputWorldSeed" maxlength="16" placeholder="Semilla (opcional)" class="w-full bg-slate-950 border border-slate-600 rounded-lg px-3 py-1.5 text-xs text-slate-200 focus:outline-none focus:border-amber-400">
+                            <button id="btnRandomSeed" title="Semilla aleatoria" class="px-2.5 py-1 bg-slate-700 hover:bg-slate-600 rounded-lg text-xs cursor-pointer">🎲</button>
+                        </div>
+                        <div class="flex justify-end gap-2 mt-1">
+                            <button id="btnCancelWorld" class="px-2.5 py-1 text-xs rounded bg-slate-700 hover:bg-slate-600 cursor-pointer">Cancelar</button>
+                            <button id="btnCreateWorld" class="px-3 py-1 text-xs rounded bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold cursor-pointer">Generar Mundo</button>
+                        </div>
+                    </div>
+
+                    <!-- Lista de Mundos Guardados -->
+                    <div id="worldList" class="flex flex-col gap-2 max-h-52 overflow-y-auto pr-1">
+                        <!-- Renderizado dinámico -->
+                    </div>
+                </div>
+            </div>
+
+            <!-- Barra Inferior: Botón Jugar + Exportar / Importar JSON -->
+            <div class="flex flex-col sm:flex-row items-center justify-between gap-3 pt-2 border-t border-slate-700/80">
+                <div class="flex items-center gap-2 w-full sm:w-auto justify-center">
+                    <button id="btnExportSave" class="terraria-btn px-3 py-2 rounded-xl text-xs font-semibold flex items-center gap-1.5 cursor-pointer">
+                        <span>📤</span> Exportar JSON
+                    </button>
+                    <label class="terraria-btn px-3 py-2 rounded-xl text-xs font-semibold flex items-center gap-1.5 cursor-pointer">
+                        <span>📥</span> Importar JSON
+                        <input type="file" id="inputImportJson" accept=".json" class="hidden">
+                    </label>
+                </div>
+
+                <button id="btnPlayGame" disabled class="w-full sm:w-auto px-8 py-3 rounded-xl bg-gradient-to-r from-amber-500 to-yellow-500 hover:from-amber-400 hover:to-yellow-400 disabled:opacity-40 text-slate-950 font-extrabold text-sm sm:text-base shadow-lg shadow-amber-500/20 transition transform hover:scale-[1.02] cursor-pointer">
+                    ▶ JUGAR AHORA
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- MODAL DE PAUSA EN PARTIDA -->
+    <div id="pauseModal" class="hidden fixed inset-0 z-40 flex items-center justify-center p-4 bg-slate-950/75 backdrop-blur-sm">
+        <div class="terraria-panel rounded-2xl w-full max-w-md p-6 flex flex-col gap-4 text-center">
+            <h2 class="pixel-font text-lg text-amber-400">JUEGO EN PAUSA</h2>
+            <p id="pauseInfoText" class="text-xs text-slate-300">Personaje y Mundo activos</p>
+            
+            <div class="flex flex-col gap-2.5 mt-2">
+                <button id="btnResumeGame" class="terraria-btn py-2.5 rounded-xl font-bold text-sm cursor-pointer">
+                    ▶ Continuar Explorando
+                </button>
+                <button id="btnManualSaveModal" class="terraria-btn py-2.5 rounded-xl font-bold text-sm text-emerald-300 cursor-pointer">
+                    💾 Guardar Partida Ahora
+                </button>
+                <button id="btnRespawnPlayer" class="terraria-btn py-2.5 rounded-xl font-bold text-sm text-sky-300 cursor-pointer">
+                    🧭 Volver al Punto de Inicio
+                </button>
+                <button id="btnExitToMenu" class="terraria-btn py-2.5 rounded-xl font-bold text-sm text-rose-300 cursor-pointer">
+                    🚪 Guardar y Salir al Menú
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+    /**
+     * ============================================================================
+     * TERRA-EXPLORER 2D - MOTOR COMPLETO EN UN SOLO ARCHIVO
+     * Incluye: Generación procedural por biomas, físicas AABB, minería/construcción,
+     * IA de enemigos por bioma, ciclo día/noche y persistencia completa en localStorage.
+     * ============================================================================
+     */
+
+    // --- CONSTANTES DEL MUNDO Y FÍSICAS ---
+    const TILE_SIZE = 24;
+    const WORLD_WIDTH = 420;   // Ancho en bloques (suficiente para 5 biomas amplios)
+    const WORLD_HEIGHT = 130;  // Altura en bloques (superficie + subsuelo profundo)
+    const GRAVITY = 1550;
+    const JUMP_FORCE = -540;
+    const MOVE_SPEED = 240;
+    const REACH_DISTANCE = 5.5 * TILE_SIZE; // Alcance de minado/construcción
+
+    // --- DEFINICIÓN DE BLOQUES (TILES) ---
+    const TILES = {
+        AIR: 0,
+        GRASS: 1,
+        DIRT: 2,
+        STONE: 3,
+        SAND: 4,
+        SNOW: 5,
+        ICE: 6,
+        JUNGLE_GRASS: 7,
+        MUD: 8,
+        WOOD: 9,
+        LEAVES: 10,
+        PINE_LEAVES: 11,
+        JUNGLE_LEAVES: 12,
+        CACTUS: 13,
+        COPPER_ORE: 14,
+        GOLD_ORE: 15,
+        TORCH: 16
+    };
+
+    const TILE_DATA = {
+        [TILES.AIR]:          { name: 'Aire', solid: false, hardness: 0, color: null },
+        [TILES.GRASS]:        { name: 'Césped', solid: true, hardness: 0.4, color: '#3da34d', topColor: '#52c464', icon: '🟩' },
+        [TILES.DIRT]:         { name: 'Tierra', solid: true, hardness: 0.35, color: '#7c5338', icon: '🟫' },
+        [TILES.STONE]:        { name: 'Piedra', solid: true, hardness: 0.85, color: '#64748b', icon: '🪨' },
+        [TILES.SAND]:         { name: 'Arena', solid: true, hardness: 0.3, color: '#eab308', icon: '🟨' },
+        [TILES.SNOW]:         { name: 'Nieve', solid: true, hardness: 0.3, color: '#f1f5f9', icon: '⬜' },
+        [TILES.ICE]:          { name: 'Hielo', solid: true, hardness: 0.55, color: '#7dd3fc', icon: '🧊' },
+        [TILES.JUNGLE_GRASS]: { name: 'Hierba Jungla', solid: true, hardness: 0.45, color: '#65a30d', topColor: '#84cc16', icon: '🌿' },
+        [TILES.MUD]:          { name: 'Barro', solid: true, hardness: 0.4, color: '#57433a', icon: '🟤' },
+        [TILES.WOOD]:         { name: 'Madera', solid: false, bgSolid: true, hardness: 0.5, color: '#854d0e', icon: '🪵' },
+        [TILES.LEAVES]:       { name: 'Hojas', solid: false, hardness: 0.2, color: '#16a34a', icon: '🍃' },
+        [TILES.PINE_LEAVES]:  { name: 'Hojas Pino', solid: false, hardness: 0.2, color: '#115e59', icon: '🌲' },
+        [TILES.JUNGLE_LEAVES]:{ name: 'Follaje', solid: false, hardness: 0.2, color: '#3f6212', icon: '🌴' },
+        [TILES.CACTUS]:       { name: 'Cactus', solid: false, hardness: 0.35, color: '#15803d', icon: '🌵' },
+        [TILES.COPPER_ORE]:   { name: 'Mineral Cobre', solid: true, hardness: 1.0, color: '#d97706', icon: '🟠' },
+        [TILES.GOLD_ORE]:     { name: 'Mineral Oro', solid: true, hardness: 1.3, color: '#facc15', icon: '🟡' },
+        [TILES.TORCH]:        { name: 'Antorcha', solid: false, hardness: 0.1, color: '#fb923c', light: true, icon: '🔥' }
+    };
+
+    // --- DEFINICIÓN DE BIOMAS ---
+    const BIOMES = {
+        TUNDRA: { id: 'TUNDRA', name: 'Tundra Helada', icon: '❄️', skyTop: '#93c5fd', skyBot: '#e0f2fe', ground: TILES.SNOW, sub: TILES.ICE },
+        FOREST: { id: 'FOREST', name: 'Bosque Templado', icon: '🌲', skyTop: '#2563eb', skyBot: '#93c5fd', ground: TILES.GRASS, sub: TILES.DIRT },
+        DESERT: { id: 'DESERT', name: 'Desierto Árido', icon: '🏜️', skyTop: '#0284c7', skyBot: '#fde68a', ground: TILES.SAND, sub: TILES.SAND },
+        JUNGLE: { id: 'JUNGLE', name: 'Jungla Profunda', icon: '🌴', skyTop: '#059669', skyBot: '#a7f3d0', ground: TILES.JUNGLE_GRASS, sub: TILES.MUD },
+        CAVES:  { id: 'CAVES',  name: 'Subsuelo y Cuevas', icon: '⛏️', skyTop: '#0f172a', skyBot: '#1e293b', ground: TILES.STONE, sub: TILES.STONE }
+    };
+
+    // --- DEFINICIÓN DE ENEMIGOS (MOBS) POR BIOMA ---
+    const MOB_TYPES = {
+        GREEN_SLIME: {
+            name: 'Slime Verde', biome: 'FOREST', hp: 35, maxHp: 35, damage: 8, speed: 95,
+            width: 26, height: 20, color: '#22c55e', ai: 'slime', xpColor: '#86efac'
+        },
+        SCORPION: {
+            name: 'Escorpión', biome: 'DESERT', hp: 45, maxHp: 45, damage: 12, speed: 130,
+            width: 30, height: 20, color: '#b45309', ai: 'walker', xpColor: '#fcd34d'
+        },
+        MUMMY: {
+            name: 'Momia del Desierto', biome: 'DESERT', hp: 65, maxHp: 65, damage: 15, speed: 85,
+            width: 24, height: 42, color: '#d6d3d1', ai: 'walker', xpColor: '#fef08a'
+        },
+        ICE_SLIME: {
+            name: 'Slime de Hielo', biome: 'TUNDRA', hp: 45, maxHp: 45, damage: 11, speed: 105,
+            width: 26, height: 20, color: '#38bdf8', ai: 'slime', xpColor: '#bae6fd'
+        },
+        ZOMBIE_ESKIMO: {
+            name: 'Esquimal Zombie', biome: 'TUNDRA', hp: 60, maxHp: 60, damage: 14, speed: 95,
+            width: 24, height: 42, color: '#1d4ed8', ai: 'walker', xpColor: '#93c5fd'
+        },
+        HORNET: {
+            name: 'Avispón Gigante', biome: 'JUNGLE', hp: 50, maxHp: 50, damage: 14, speed: 145,
+            width: 26, height: 22, color: '#eab308', ai: 'flyer', xpColor: '#fef08a'
+        },
+        JUNGLE_SLIME: {
+            name: 'Slime Selvático', biome: 'JUNGLE', hp: 55, maxHp: 55, damage: 13, speed: 110,
+            width: 28, height: 22, color: '#65a30d', ai: 'slime', xpColor: '#bef264'
+        },
+        CAVE_BAT: {
+            name: 'Murciélago de Cueva', biome: 'CAVES', hp: 35, maxHp: 35, damage: 12, speed: 155,
+            width: 24, height: 18, color: '#7e22ce', ai: 'flyer', xpColor: '#d8b4fe'
+        },
+        SKELETON: {
+            name: 'Esqueleto Minero', biome: 'CAVES', hp: 75, maxHp: 75, damage: 18, speed: 105,
+            width: 24, height: 42, color: '#e2e8f0', ai: 'walker', xpColor: '#f8fafc'
+        }
+    };
+
+    // --- GENERADOR DE NÚMEROS PSEUDOALEATORIOS CON SEMILLA ---
+    class SeededRandom {
+        constructor(seedStr) {
+            let h = 2166136261 >>> 0;
+            const str = String(seedStr || 'TERRARIA');
+            for (let i = 0; i < str.length; i++) {
+                h ^= str.charCodeAt(i);
+                h = Math.imul(h, 16777619);
+            }
+            this.seed = h >>> 0;
+        }
+        next() {
+            this.seed = (this.seed * 1664525 + 1013904223) >>> 0;
+            return this.seed / 4294967296;
+        }
+        range(min, max) {
+            return min + this.next() * (max - min);
+        }
+        int(min, max) {
+            return Math.floor(this.range(min, max + 1));
+        }
+    }
+
+    // --- GESTOR DE GUARDADO EN LOCALSTORAGE ---
+    const STORAGE_KEY_CHARS = 'terra2d_characters_v1';
+    const STORAGE_KEY_WORLDS = 'terra2d_worlds_v1';
+
+    const SaveManager = {
+        getCharacters() {
+            try {
+                return JSON.parse(localStorage.getItem(STORAGE_KEY_CHARS)) || [];
+            } catch {
+                return [];
+            }
+        },
+        saveCharacters(chars) {
+            localStorage.setItem(STORAGE_KEY_CHARS, JSON.stringify(chars));
+        },
+        getWorlds() {
+            try {
+                return JSON.parse(localStorage.getItem(STORAGE_KEY_WORLDS)) || [];
+            } catch {
+                return [];
+            }
+        },
+        saveWorlds(worlds) {
+            localStorage.setItem(STORAGE_KEY_WORLDS, JSON.stringify(worlds));
+        },
+        ensureDefaults() {
+            let chars = this.getCharacters();
+            if (chars.length === 0) {
+                chars.push({
+                    id: 'char_' + Date.now(),
+                    name: 'Aventurero',
+                    shirtColor: '#3b82f6',
+                    pantsColor: '#1e3a8a',
+                    hairColor: '#78350f',
+                    hp: 100,
+                    maxHp: 100,
+                    inventory: createDefaultInventory(),
+                    createdAt: Date.now()
+                });
+                this.saveCharacters(chars);
+            }
+            let worlds = this.getWorlds();
+            if (worlds.length === 0) {
+                const defaultSeed = 'BOSQUE2026';
+                const generated = generateWorldData(defaultSeed);
+                worlds.push({
+                    id: 'world_' + Date.now(),
+                    name: 'Valle Esmeralda',
+                    seed: defaultSeed,
+                    timeOfDay: 0.32, // Mañana soleada
+                    spawnX: generated.spawnX,
+                    spawnY: generated.spawnY,
+                    playerPositions: {}, // Guardado de posición por personaje
+                    tiles: compressWorldTiles(generated.tiles),
+                    mobs: generated.mobs,
+                    lastPlayed: Date.now()
+                });
+                this.saveWorlds(worlds);
+            }
+        }
+    };
+
+    function createDefaultInventory() {
+        return [
+            { type: 'weapon', id: 'sword', name: 'Espada de Cobre', icon: '🗡️', count: 1, damage: 18 },
+            { type: 'tool', id: 'pickaxe', name: 'Pico de Cobre', icon: '⛏️', count: 1, power: 1.4 },
+            { type: 'block', tileId: TILES.TORCH, name: 'Antorcha', icon: '🔥', count: 25 },
+            { type: 'block', tileId: TILES.WOOD, name: 'Madera', icon: '🪵', count: 30 },
+            { type: 'block', tileId: TILES.DIRT, name: 'Tierra', icon: '🟫', count: 40 },
+            { type: 'block', tileId: TILES.STONE, name: 'Piedra', icon: '🪨', count: 20 },
+            null,
+            null
+        ];
+    }
+
+    // Compresión RLE simple para guardar mapas eficientemente en localStorage
+    function compressWorldTiles(grid) {
+        const flat = [];
+        for (let y = 0; y < WORLD_HEIGHT; y++) {
+            for (let x = 0; x < WORLD_WIDTH; x++) {
+                flat.push(grid[y][x]);
+            }
+        }
+        const rle = [];
+        let current = flat[0];
+        let count = 1;
+        for (let i = 1; i < flat.length; i++) {
+            if (flat[i] === current) {
+                count++;
+            } else {
+                rle.push([current, count]);
+                current = flat[i];
+                count = 1;
+            }
+        }
+        rle.push([current, count]);
+        return rle;
+    }
+
+    function decompressWorldTiles(rle) {
+        const grid = Array.from({ length: WORLD_HEIGHT }, () => new Uint8Array(WORLD_WIDTH));
+        let idx = 0;
+        for (const [tileId, count] of rle) {
+            for (let c = 0; c < count; c++) {
+                const y = Math.floor(idx / WORLD_WIDTH);
+                const x = idx % WORLD_WIDTH;
+                if (y < WORLD_HEIGHT && x < WORLD_WIDTH) {
+                    grid[y][x] = tileId;
+                }
+                idx++;
+            }
+        }
+        return grid;
+    }
+
+    // --- GENERACIÓN PROCEDURAL DE MUNDO Y BIOMAS ---
+    function getBiomeAtX(x) {
+        // Distribución horizontal de biomas:
+        // [0..85]: Tundra | [86..175]: Bosque (Spawn) | [176..265]: Desierto | [266..355]: Jungla | [356..419]: Tundra Oriental
+        if (x < 85) return BIOMES.TUNDRA;
+        if (x < 180) return BIOMES.FOREST;
+        if (x < 270) return BIOMES.DESERT;
+        if (x < 360) return BIOMES.JUNGLE;
+        return BIOMES.TUNDRA;
+    }
+
+    function generateWorldData(seed) {
+        const rng = new SeededRandom(seed);
+        const tiles = Array.from({ length: WORLD_HEIGHT }, () => new Uint8Array(WORLD_WIDTH));
+        const surfaceHeights = new Int32Array(WORLD_WIDTH);
+
+        // Parámetros de ondas para relieve natural
+        const phase1 = rng.range(0, Math.PI * 2);
+        const phase2 = rng.range(0, Math.PI * 2);
+        const phase3 = rng.range(0, Math.PI * 2);
+
+        for (let x = 0; x < WORLD_WIDTH; x++) {
+            const biome = getBiomeAtX(x);
+            let baseH = 44;
+            let amp1 = 6, amp2 = 3;
+
+            if (biome.id === 'DESERT') {
+                baseH = 47; // Dunas más suaves
+                amp1 = 4; amp2 = 2;
+            } else if (biome.id === 'JUNGLE') {
+                baseH = 43; // Colinas selváticas
+                amp1 = 7; amp2 = 4;
+            } else if (biome.id === 'TUNDRA') {
+                baseH = 42;
+                amp1 = 8; amp2 = 3;
+            }
+
+            const h = Math.round(
+                baseH +
+                Math.sin(x * 0.045 + phase1) * amp1 +
+                Math.sin(x * 0.12 + phase2) * amp2 +
+                Math.cos(x * 0.25 + phase3) * 1.2
+            );
+            surfaceHeights[x] = Math.max(22, Math.min(62, h));
+        }
+
+        // Rellenar capas de terreno
+        for (let x = 0; x < WORLD_WIDTH; x++) {
+            const biome = getBiomeAtX(x);
+            const surfY = surfaceHeights[x];
+            const dirtDepth = rng.int(6, 10);
+
+            for (let y = surfY; y < WORLD_HEIGHT; y++) {
+                if (y === surfY) {
+                    tiles[y][x] = biome.ground;
+                } else if (y < surfY + dirtDepth) {
+                    tiles[y][x] = biome.sub;
+                } else {
+                    tiles[y][x] = TILES.STONE;
+                }
+            }
+        }
+
+        // Generar cuevas subterráneas mediante autómatas / túneles
+        const numCaves = 38;
+        for (let c = 0; c < numCaves; c++) {
+            let cx = rng.int(10, WORLD_WIDTH - 10);
+            let cy = rng.int(58, WORLD_HEIGHT - 12);
+            let angle = rng.range(0, Math.PI * 2);
+            const length = rng.int(25, 65);
+            const radius = rng.range(2.2, 3.8);
+
+            for (let step = 0; step < length; step++) {
+                angle += rng.range(-0.45, 0.45);
+                cx += Math.cos(angle) * 1.8;
+                cy += Math.sin(angle) * 1.4;
+
+                const ix = Math.round(cx);
+                const iy = Math.round(cy);
+                const r = Math.ceil(radius);
+
+                for (let dy = -r; dy <= r; dy++) {
+                    for (let dx = -r; dx <= r; dx++) {
+                        if (dx * dx + dy * dy <= radius * radius) {
+                            const tx = ix + dx;
+                            const ty = iy + dy;
+                            if (tx > 2 && tx < WORLD_WIDTH - 3 && ty > surfaceHeights[tx] + 4 && ty < WORLD_HEIGHT - 3) {
+                                tiles[ty][tx] = TILES.AIR;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Generar vetas de minerales (Cobre y Oro) en piedra
+        for (let i = 0; i < 240; i++) {
+            const ox = rng.int(4, WORLD_WIDTH - 5);
+            const oy = rng.int(56, WORLD_HEIGHT - 5);
+            const isGold = oy > 82 && rng.next() < 0.42;
+            const oreTile = isGold ? TILES.GOLD_ORE : TILES.COPPER_ORE;
+            const veinSize = rng.int(3, 7);
+
+            for (let v = 0; v < veinSize; v++) {
+                const vx = ox + rng.int(-2, 2);
+                const vy = oy + rng.int(-2, 2);
+                if (vx > 1 && vx < WORLD_WIDTH - 2 && vy > 52 && vy < WORLD_HEIGHT - 2) {
+                    if (tiles[vy][vx] === TILES.STONE) {
+                        tiles[vy][vx] = oreTile;
+                    }
+                }
+            }
+        }
+
+        // Generar vegetación (Árboles, Pinos, Cactus, Árboles de Jungla)
+        for (let x = 6; x < WORLD_WIDTH - 6; x++) {
+            const biome = getBiomeAtX(x);
+            const sy = surfaceHeights[x];
+            if (tiles[sy][x] === TILES.AIR) continue;
+
+            if (biome.id === 'FOREST' && rng.next() < 0.14) {
+                const height = rng.int(5, 8);
+                for (let h = 1; h <= height; h++) {
+                    if (sy - h > 2) tiles[sy - h][x] = TILES.WOOD;
+                }
+                for (let ly = -2; ly <= 1; ly++) {
+                    for (let lx = -2; lx <= 2; lx++) {
+                        if (Math.abs(lx) + Math.abs(ly) <= 3 && sy - height + ly > 1) {
+                            if (tiles[sy - height + ly][x + lx] === TILES.AIR) {
+                                tiles[sy - height + ly][x + lx] = TILES.LEAVES;
+                            }
+                        }
+                    }
+                }
+                x += 3;
+            } else if (biome.id === 'TUNDRA' && rng.next() < 0.11) {
+                const height = rng.int(6, 9);
+                for (let h = 1; h <= height; h++) {
+                    if (sy - h > 2) tiles[sy - h][x] = TILES.WOOD;
+                }
+                for (let h = 2; h <= height + 1; h++) {
+                    const span = Math.max(0, Math.floor((height - h + 2) / 2));
+                    for (let lx = -span; lx <= span; lx++) {
+                        if (sy - h > 1 && tiles[sy - h][x + lx] === TILES.AIR) {
+                            tiles[sy - h][x + lx] = TILES.PINE_LEAVES;
+                        }
+                    }
+                }
+                x += 3;
+            } else if (biome.id === 'DESERT' && rng.next() < 0.12) {
+                const height = rng.int(3, 5);
+                for (let h = 1; h <= height; h++) {
+                    if (sy - h > 2) tiles[sy - h][x] = TILES.CACTUS;
+                }
+                x += 3;
+            } else if (biome.id === 'JUNGLE' && rng.next() < 0.2) {
+                const height = rng.int(7, 11);
+                for (let h = 1; h <= height; h++) {
+                    if (sy - h > 2) tiles[sy - h][x] = TILES.WOOD;
+                }
+                for (let ly = -2; ly <= 1; ly++) {
+                    for (let lx = -3; lx <= 3; lx++) {
+                        if (Math.abs(lx) + Math.abs(ly) <= 4 && sy - height + ly > 1) {
+                            if (tiles[sy - height + ly][x + lx] === TILES.AIR) {
+                                tiles[sy - height + ly][x + lx] = TILES.JUNGLE_LEAVES;
+                            }
+                        }
+                    }
+                }
+                x += 2;
+            }
+        }
+
+        // Punto de aparición inicial en el centro del Bosque
+        const spawnTileX = 130;
+        const spawnTileY = surfaceHeights[spawnTileX] - 3;
+        const spawnX = spawnTileX * TILE_SIZE;
+        const spawnY = spawnTileY * TILE_SIZE;
+
+        // Generar mobs iniciales repartidos por los biomas y cuevas
+        const mobs = [];
+        for (let x = 15; x < WORLD_WIDTH - 15; x += 14) {
+            if (Math.abs(x - spawnTileX) < 15) continue; // Zona segura alrededor del spawn
+            const biome = getBiomeAtX(x);
+            const sy = surfaceHeights[x] - 2;
+            const mobTypeKey = pickMobForBiome(biome.id, rng);
+            if (mobTypeKey) {
+                mobs.push(createMobInstance(mobTypeKey, x * TILE_SIZE, sy * TILE_SIZE));
+            }
+        }
+
+        // Mobs subterráneos en cuevas
+        for (let i = 0; i < 18; i++) {
+            const cx = rng.int(20, WORLD_WIDTH - 20);
+            const cy = rng.int(65, WORLD_HEIGHT - 10);
+            if (tiles[cy][cx] === TILES.AIR && tiles[cy - 1][cx] === TILES.AIR) {
+                const caveMob = rng.next() < 0.5 ? 'CAVE_BAT' : 'SKELETON';
+                mobs.push(createMobInstance(caveMob, cx * TILE_SIZE, cy * TILE_SIZE));
+            }
+        }
+
+        return { tiles, spawnX, spawnY, mobs };
+    }
+
+    function pickMobForBiome(biomeId, rng) {
+        const pool = {
+            FOREST: ['GREEN_SLIME'],
+            DESERT: ['SCORPION', 'MUMMY'],
+            TUNDRA: ['ICE_SLIME', 'ZOMBIE_ESKIMO'],
+            JUNGLE: ['HORNET', 'JUNGLE_SLIME'],
+            CAVES: ['CAVE_BAT', 'SKELETON']
+        }[biomeId] || ['GREEN_SLIME'];
+        return pool[rng.int(0, pool.length - 1)];
+    }
+
+    function createMobInstance(typeKey, x, y) {
+        const def = MOB_TYPES[typeKey];
+        return {
+            id: 'mob_' + Math.random().toString(36).slice(2, 9),
+            type: typeKey,
+            x,
+            y,
+            vx: 0,
+            vy: 0,
+            hp: def.hp,
+            maxHp: def.maxHp,
+            facing: 1,
+            aiTimer: Math.random() * 2,
+            hurtTimer: 0,
+            onGround: false
+        };
+    }
+
+    // --- ESTADO GLOBAL DEL JUEGO ---
+    const canvas = document.getElementById('gameCanvas');
+    const ctx = canvas.getContext('2d');
+    const minimapCanvas = document.getElementById('minimapCanvas');
+    const minimapCtx = minimapCanvas.getContext('2d');
+
+    let gameState = {
+        running: false,
+        paused: false,
+        selectedCharId: null,
+        selectedWorldId: null,
+        character: null,
+        world: null,
+        tiles: null,
+        mobs: [],
+        particles: [],
+        floatingTexts: [],
+        player: {
+            x: 0,
+            y: 0,
+            vx: 0,
+            vy: 0,
+            width: 20,
+            height: 40,
+            facing: 1,
+            onGround: false,
+            hp: 100,
+            maxHp: 100,
+            invulnTimer: 0,
+            swingTimer: 0,
+            swingDuration: 0.24,
+            walkFrame: 0,
+            selectedSlot: 0
+        },
+        camera: { x: 0, y: 0 },
+        mining: {
+            active: false,
+            tileX: -1,
+            tileY: -1,
+            progress: 0
+        },
+        mouse: {
+            x: 0,
+            y: 0,
+            worldX: 0,
+            worldY: 0,
+            leftDown: false,
+            rightDown: false
+        },
+        keys: {},
+        touchMode: 'mine', // 'mine' o 'place' para móvil
+        autoSaveTimer: 0,
+        mobSpawnTimer: 0,
+        minimapTimer: 0
+    };
+
+    // --- INICIALIZACIÓN Y GESTIÓN DE INTERFAZ DE MENÚ ---
+    function initMenuUI() {
+        SaveManager.ensureDefaults();
+        const chars = SaveManager.getCharacters();
+        const worlds = SaveManager.getWorlds();
+
+        if (!gameState.selectedCharId && chars.length > 0) gameState.selectedCharId = chars[0].id;
+        if (!gameState.selectedWorldId && worlds.length > 0) gameState.selectedWorldId = worlds[0].id;
+
+        renderCharacterList();
+        renderWorldList();
+        updatePlayButtonState();
+    }
+
+    function renderCharacterList() {
+        const list = document.getElementById('charList');
+        const chars = SaveManager.getCharacters();
+        list.innerHTML = '';
+
+        chars.forEach(c => {
+            const isSelected = c.id === gameState.selectedCharId;
+            const div = document.createElement('div');
+            div.className = `p-2.5 rounded-xl border-2 flex items-center justify-between cursor-pointer transition ${
+                isSelected ? 'bg-amber-500/20 border-amber-400' : 'bg-slate-800/70 border-slate-700 hover:border-slate-500'
+            }`;
+            div.innerHTML = `
+                <div class="flex items-center gap-3">
+                    <!-- Mini Avatar Preview -->
+                    <div class="w-8 h-10 rounded bg-slate-900 border border-slate-600 flex flex-col items-center justify-center p-0.5">
+                        <div class="w-4 h-1.5 rounded-t" style="background:${c.hairColor}"></div>
+                        <div class="w-4 h-2 bg-amber-200"></div>
+                        <div class="w-4 h-2.5" style="background:${c.shirtColor}"></div>
+                        <div class="w-3.5 h-2 rounded-b" style="background:${c.pantsColor}"></div>
+                    </div>
+                    <div>
+                        <div class="font-bold text-sm text-white">${escapeHtml(c.name)}</div>
+                        <div class="text-xs text-slate-400">❤️ ${c.hp}/${c.maxHp} HP</div>
+                    </div>
+                </div>
+                ${chars.length > 1 ? `<button data-del-char="${c.id}" title="Eliminar personaje" class="text-slate-400 hover:text-rose-400 px-2 py-1 text-xs">🗑️</button>` : ''}
+            `;
+            div.addEventListener('click', (e) => {
+                if (e.target.dataset.delChar) {
+                    e.stopPropagation();
+                    deleteCharacter(e.target.dataset.delChar);
+                    return;
+                }
+                gameState.selectedCharId = c.id;
+                renderCharacterList();
+                updatePlayButtonState();
+            });
+            list.appendChild(div);
+        });
+    }
+
+    function renderWorldList() {
+        const list = document.getElementById('worldList');
+        const worlds = SaveManager.getWorlds();
+        list.innerHTML = '';
+
+        worlds.forEach(w => {
+            const isSelected = w.id === gameState.selectedWorldId;
+            const div = document.createElement('div');
+            div.className = `p-2.5 rounded-xl border-2 flex items-center justify-between cursor-pointer transition ${
+                isSelected ? 'bg-amber-500/20 border-amber-400' : 'bg-slate-800/70 border-slate-700 hover:border-slate-500'
+            }`;
+            const dateStr = new Date(w.lastPlayed || Date.now()).toLocaleDateString();
+            div.innerHTML = `
+                <div class="flex items-center gap-3">
+                    <div class="w-9 h-9 rounded-lg bg-emerald-950 border border-emerald-600/60 flex items-center justify-center text-lg">
+                        🗺️
+                    </div>
+                    <div>
+                        <div class="font-bold text-sm text-white">${escapeHtml(w.name)}</div>
+                        <div class="text-xs text-slate-400">Semilla: <span class="font-mono text-amber-300/90">${escapeHtml(w.seed)}</span> • ${dateStr}</div>
+                    </div>
+                </div>
+                ${worlds.length > 1 ? `<button data-del-world="${w.id}" title="Eliminar mundo" class="text-slate-400 hover:text-rose-400 px-2 py-1 text-xs">🗑️</button>` : ''}
+            `;
+            div.addEventListener('click', (e) => {
+                if (e.target.dataset.delWorld) {
+                    e.stopPropagation();
+                    deleteWorld(e.target.dataset.delWorld);
+                    return;
+                }
+                gameState.selectedWorldId = w.id;
+                renderWorldList();
+                updatePlayButtonState();
+            });
+            list.appendChild(div);
+        });
+    }
+
+    function updatePlayButtonState() {
+        const btn = document.getElementById('btnPlayGame');
+        btn.disabled = !(gameState.selectedCharId && gameState.selectedWorldId);
+    }
+
+    function deleteCharacter(id) {
+        let chars = SaveManager.getCharacters().filter(c => c.id !== id);
+        SaveManager.saveCharacters(chars);
+        if (gameState.selectedCharId === id) {
+            gameState.selectedCharId = chars[0]?.id || null;
+        }
+        renderCharacterList();
+        updatePlayButtonState();
+    }
+
+    function deleteWorld(id) {
+        let worlds = SaveManager.getWorlds().filter(w => w.id !== id);
+        SaveManager.saveWorlds(worlds);
+        if (gameState.selectedWorldId === id) {
+            gameState.selectedWorldId = worlds[0]?.id || null;
+        }
+        renderWorldList();
+        updatePlayButtonState();
+    }
+
+    function escapeHtml(str) {
+        return String(str).replace(/[&<>"']/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
+    }
+
+    // --- EVENTOS DEL MENÚ PRINCIPAL ---
+    document.getElementById('btnNewCharForm').addEventListener('click', () => {
+        document.getElementById('newCharBox').classList.toggle('hidden');
+        document.getElementById('inputCharName').focus();
+    });
+    document.getElementById('btnCancelChar').addEventListener('click', () => {
+        document.getElementById('newCharBox').classList.add('hidden');
+    });
+    document.getElementById('btnCreateChar').addEventListener('click', () => {
+        const name = document.getElementById('inputCharName').value.trim() || 'Explorador';
+        const shirtColor = document.getElementById('inputShirtColor').value;
+        const pantsColor = document.getElementById('inputPantsColor').value;
+        const hairColor = document.getElementById('inputHairColor').value;
+
+        const chars = SaveManager.getCharacters();
+        const newChar = {
+            id: 'char_' + Date.now(),
+            name,
+            shirtColor,
+            pantsColor,
+            hairColor,
+            hp: 100,
+            maxHp: 100,
+            inventory: createDefaultInventory(),
+            createdAt: Date.now()
+        };
+        chars.push(newChar);
+        SaveManager.saveCharacters(chars);
+        gameState.selectedCharId = newChar.id;
+
+        document.getElementById('inputCharName').value = '';
+        document.getElementById('newCharBox').classList.add('hidden');
+        renderCharacterList();
+        updatePlayButtonState();
+    });
+
+    document.getElementById('btnNewWorldForm').addEventListener('click', () => {
+        document.getElementById('newWorldBox').classList.toggle('hidden');
+        document.getElementById('inputWorldName').focus();
+    });
+    document.getElementById('btnCancelWorld').addEventListener('click', () => {
+        document.getElementById('newWorldBox').classList.add('hidden');
+    });
+    document.getElementById('btnRandomSeed').addEventListener('click', () => {
+        document.getElementById('inputWorldSeed').value = Math.random().toString(36).substring(2, 10).toUpperCase();
+    });
+    document.getElementById('btnCreateWorld').addEventListener('click', () => {
+        const name = document.getElementById('inputWorldName').value.trim() || 'Nuevo Mundo';
+        const seed = document.getElementById('inputWorldSeed').value.trim() || Math.random().toString(36).substring(2, 10).toUpperCase();
+
+        const generated = generateWorldData(seed);
+        const worlds = SaveManager.getWorlds();
+        const newWorld = {
+            id: 'world_' + Date.now(),
+            name,
+            seed,
+            timeOfDay: 0.30,
+            spawnX: generated.spawnX,
+            spawnY: generated.spawnY,
+            playerPositions: {},
+            tiles: compressWorldTiles(generated.tiles),
+            mobs: generated.mobs,
+            lastPlayed: Date.now()
+        };
+        worlds.push(newWorld);
+        SaveManager.saveWorlds(worlds);
+        gameState.selectedWorldId = newWorld.id;
+
+        document.getElementById('inputWorldName').value = '';
+        document.getElementById('inputWorldSeed').value = '';
+        document.getElementById('newWorldBox').classList.add('hidden');
+        renderWorldList();
+        updatePlayButtonState();
+    });
+
+    // Exportar / Importar JSON
+    document.getElementById('btnExportSave').addEventListener('click', () => {
+        const payload = {
+            version: 1,
+            exportedAt: new Date().toISOString(),
+            characters: SaveManager.getCharacters(),
+            worlds: SaveManager.getWorlds()
+        };
+        const blob = new Blob([JSON.stringify(payload)], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `terra_explorer_backup_${Date.now()}.json`;
+        a.click();
+        URL.revokeObjectURL(url);
+    });
+
+    document.getElementById('inputImportJson').addEventListener('change', (e) => {
+        const file = e.target.files[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = (ev) => {
+            try {
+                const data = JSON.parse(ev.target.result);
+                if (Array.isArray(data.characters) && Array.isArray(data.worlds)) {
+                    SaveManager.saveCharacters(data.characters);
+                    SaveManager.saveWorlds(data.worlds);
+                    gameState.selectedCharId = data.characters[0]?.id || null;
+                    gameState.selectedWorldId = data.worlds[0]?.id || null;
+                    renderCharacterList();
+                    renderWorldList();
+                    updatePlayButtonState();
+                    showToast('✅ Partidas importadas con éxito');
+                }
+            } catch (err) {
+                console.error('Error al importar JSON:', err);
+            }
+        };
+        reader.readAsText(file);
+        e.target.value = '';
+    });
+
+    // --- INICIAR Y GUARDAR PARTIDA ---
+    document.getElementById('btnPlayGame').addEventListener('click', startGameSession);
+
+    function startGameSession() {
+        const chars = SaveManager.getCharacters();
+        const worlds = SaveManager.getWorlds();
+        const charObj = chars.find(c => c.id === gameState.selectedCharId);
+        const worldObj = worlds.find(w => w.id === gameState.selectedWorldId);
+        if (!charObj || !worldObj) return;
+
+        gameState.character = JSON.parse(JSON.stringify(charObj));
+        gameState.world = JSON.parse(JSON.stringify(worldObj));
+        gameState.tiles = decompressWorldTiles(gameState.world.tiles);
+        gameState.mobs = (gameState.world.mobs || []).map(m => ({ ...m }));
+
+        // Restaurar posición del personaje en este mundo o usar spawn
+        const savedPos = gameState.world.playerPositions?.[charObj.id];
+        gameState.player.x = savedPos ? savedPos.x : gameState.world.spawnX;
+        gameState.player.y = savedPos ? savedPos.y : gameState.world.spawnY;
+        gameState.player.vx = 0;
+        gameState.player.vy = 0;
+        gameState.player.hp = gameState.character.hp || 100;
+        gameState.player.maxHp = gameState.character.maxHp || 100;
+        gameState.player.selectedSlot = 0;
+
+        // Asegurar que la posición del jugador no esté atrapada en bloques sólidos
+        resolveInitialPlayerStuck();
+
+        // Centrar cámara inmediatamente
+        gameState.camera.x = gameState.player.x - canvas.width / 2;
+        gameState.camera.y = gameState.player.y - canvas.height / 2;
+
+        gameState.running = true;
+        gameState.paused = false;
+
+        document.getElementById('mainMenuOverlay').classList.add('hidden');
+        document.getElementById('pauseModal').classList.add('hidden');
+        document.getElementById('gameHud').classList.remove('hidden');
+
+        renderHotbarUI();
+        updateHudUI();
+        drawMinimap();
+        showToast(`🌍 Explorando "${gameState.world.name}"`);
+    }
+
+    function resolveInitialPlayerStuck() {
+        const tx = Math.floor((gameState.player.x + gameState.player.width / 2) / TILE_SIZE);
+        const ty = Math.floor((gameState.player.y + gameState.player.height / 2) / TILE_SIZE);
+        if (isTileSolid(tx, ty)) {
+            for (let y = ty - 1; y > 5; y--) {
+                if (!isTileSolid(tx, y) && !isTileSolid(tx, y - 1)) {
+                    gameState.player.y = (y - 1) * TILE_SIZE;
+                    break;
+                }
+            }
+        }
+    }
+
+    function saveCurrentGame(silent = false) {
+        if (!gameState.running || !gameState.character || !gameState.world) return;
+
+        // Actualizar datos del personaje
+        gameState.character.hp = Math.max(1, Math.round(gameState.player.hp));
+        const chars = SaveManager.getCharacters();
+        const cIdx = chars.findIndex(c => c.id === gameState.character.id);
+        if (cIdx !== -1) {
+            chars[cIdx] = JSON.parse(JSON.stringify(gameState.character));
+            SaveManager.saveCharacters(chars);
+        }
+
+        // Actualizar datos del mundo (bloques, mobs, tiempo y posición del jugador)
+        if (!gameState.world.playerPositions) gameState.world.playerPositions = {};
+        gameState.world.playerPositions[gameState.character.id] = {
+            x: Math.round(gameState.player.x),
+            y: Math.round(gameState.player.y)
+        };
+        gameState.world.tiles = compressWorldTiles(gameState.tiles);
+        gameState.world.mobs = gameState.mobs.map(m => ({
+            id: m.id,
+            type: m.type,
+            x: Math.round(m.x),
+            y: Math.round(m.y),
+            hp: m.hp,
+            maxHp: m.maxHp,
+            facing: m.facing
+        }));
+        gameState.world.lastPlayed = Date.now();
+
+        const worlds = SaveManager.getWorlds();
+        const wIdx = worlds.findIndex(w => w.id === gameState.world.id);
+        if (wIdx !== -1) {
+            worlds[wIdx] = JSON.parse(JSON.stringify(gameState.world));
+            SaveManager.saveWorlds(worlds);
+        }
+
+        if (!silent) {
+            showToast('💾 Partida y mundo guardados');
+        }
+    }
+
+    function showToast(msg) {
+        const toast = document.getElementById('toastNotification');
+        toast.textContent = msg;
+        toast.classList.remove('opacity-0');
+        clearTimeout(toast._timeout);
+        toast._timeout = setTimeout(() => {
+            toast.classList.add('opacity-0');
+        }, 2300);
+    }
+
+    // --- CONTROLES DE HUD Y PAUSA ---
+    document.getElementById('btnQuickSave').addEventListener('click', () => saveCurrentGame(false));
+    document.getElementById('btnOpenMenu').addEventListener('click', togglePauseModal);
+    document.getElementById('btnResumeGame').addEventListener('click', togglePauseModal);
+    document.getElementById('btnManualSaveModal').addEventListener('click', () => {
+        saveCurrentGame(false);
+        togglePauseModal();
+    });
+    document.getElementById('btnRespawnPlayer').addEventListener('click', () => {
+        gameState.player.x = gameState.world.spawnX;
+        gameState.player.y = gameState.world.spawnY;
+        gameState.player.vx = 0;
+        gameState.player.vy = 0;
+        gameState.player.hp = gameState.player.maxHp;
+        resolveInitialPlayerStuck();
+        togglePauseModal();
+        showToast('🧭 Teletransportado al punto inicial');
+    });
+    document.getElementById('btnExitToMenu').addEventListener('click', () => {
+        saveCurrentGame(true);
+        gameState.running = false;
+        gameState.paused = false;
+        document.getElementById('pauseModal').classList.add('hidden');
+        document.getElementById('gameHud').classList.add('hidden');
+        document.getElementById('mainMenuOverlay').classList.remove('hidden');
+        renderCharacterList();
+        renderWorldList();
+    });
+
+    function togglePauseModal() {
+        if (!gameState.running) return;
+        gameState.paused = !gameState.paused;
+        const modal = document.getElementById('pauseModal');
+        if (gameState.paused) {
+            document.getElementById('pauseInfoText').textContent =
+                `Héroe: ${gameState.character.name} • Mundo: ${gameState.world.name}`;
+            modal.classList.remove('hidden');
+        } else {
+            modal.classList.add('hidden');
+        }
+    }
+
+    // --- INVENTARIO Y HOTBAR ---
+    function renderHotbarUI() {
+        const container = document.getElementById('hotbarContainer');
+        container.innerHTML = '';
+        const inv = gameState.character.inventory;
+
+        for (let i = 0; i < 8; i++) {
+            const item = inv[i];
+            const slot = document.createElement('div');
+            slot.className = `hotbar-slot w-10 h-10 sm:w-12 sm:h-12 rounded-xl flex flex-col items-center justify-center relative cursor-pointer ${
+                gameState.player.selectedSlot === i ? 'active' : ''
+            }`;
+            slot.title = item ? `${item.name}${item.count > 1 ? ` (${item.count})` : ''}` : `Espacio ${i + 1}`;
+
+            slot.innerHTML = `
+                <span class="absolute top-0.5 left-1.5 text-[9px] font-mono text-slate-400">${i + 1}</span>
+                ${item ? `
+                    <span class="text-lg sm:text-xl leading-none">${item.icon}</span>
+                    ${item.count > 1 ? `<span class="absolute bottom-0.5 right-1.5 text-[10px] font-bold text-white drop-shadow">${item.count}</span>` : ''}
+                ` : ''}
+            `;
+            slot.addEventListener('click', () => {
+                gameState.player.selectedSlot = i;
+                renderHotbarUI();
+            });
+            container.appendChild(slot);
+        }
+    }
+
+    function addItemToInventory(tileId) {
+        const tileInfo = TILE_DATA[tileId];
+        if (!tileInfo || !tileInfo.icon) return;
+        const inv = gameState.character.inventory;
+
+        // Buscar pila existente del mismo bloque
+        for (let i = 0; i < inv.length; i++) {
+            if (inv[i] && inv[i].type === 'block' && inv[i].tileId === tileId) {
+                inv[i].count++;
+                renderHotbarUI();
+                return;
+            }
+        }
+        // Buscar espacio vacío
+        for (let i = 0; i < inv.length; i++) {
+            if (!inv[i]) {
+                inv[i] = {
+                    type: 'block',
+                    tileId,
+                    name: tileInfo.name,
+                    icon: tileInfo.icon,
+                    count: 1
+                };
+                renderHotbarUI();
+                return;
+            }
+        }
+    }
+
+    // --- FÍSICAS Y COLISIONES POR BLOQUES ---
+    function isTileSolid(tx, ty) {
+        if (tx < 0 || tx >= WORLD_WIDTH || ty < 0 || ty >= WORLD_HEIGHT) return true;
+        const tile = gameState.tiles[ty][tx];
+        return TILE_DATA[tile]?.solid || false;
+    }
+
+    function moveEntityWithCollisions(ent, dt) {
+        // Eje X
+        ent.x += ent.vx * dt;
+        const leftTile = Math.floor(ent.x / TILE_SIZE);
+        const rightTile = Math.floor((ent.x + ent.width - 0.01) / TILE_SIZE);
+        const topTile = Math.floor(ent.y / TILE_SIZE);
+        const bottomTile = Math.floor((ent.y + ent.height - 0.01) / TILE_SIZE);
+
+        for (let ty = topTile; ty <= bottomTile; ty++) {
+            if (ent.vx > 0 && isTileSolid(rightTile, ty)) {
+                ent.x = rightTile * TILE_SIZE - ent.width;
+                ent.vx = 0;
+                break;
+            } else if (ent.vx < 0 && isTileSolid(leftTile, ty)) {
+                ent.x = (leftTile + 1) * TILE_SIZE;
+                ent.vx = 0;
+                break;
+            }
+        }
+
+        // Eje Y
+        ent.y += ent.vy * dt;
+        ent.onGround = false;
+        const leftTileY = Math.floor(ent.x / TILE_SIZE);
+        const rightTileY = Math.floor((ent.x + ent.width - 0.01) / TILE_SIZE);
+        const topTileY = Math.floor(ent.y / TILE_SIZE);
+        const bottomTileY = Math.floor((ent.y + ent.height - 0.01) / TILE_SIZE);
+
+        for (let tx = leftTileY; tx <= rightTileY; tx++) {
+            if (ent.vy > 0 && isTileSolid(tx, bottomTileY)) {
+                ent.y = bottomTileY * TILE_SIZE - ent.height;
+                ent.vy = 0;
+                ent.onGround = true;
+                break;
+            } else if (ent.vy < 0 && isTileSolid(tx, topTileY)) {
+                ent.y = (topTileY + 1) * TILE_SIZE;
+                ent.vy = 0;
+                break;
+            }
+        }
+    }
+
+    // --- ACTUALIZACIÓN DEL JUGADOR, COMBATE Y MINERÍA ---
+    function updatePlayer(dt) {
+        const p = gameState.player;
+        const moveLeft = gameState.keys['KeyA'] || gameState.keys['ArrowLeft'];
+        const moveRight = gameState.keys['KeyD'] || gameState.keys['ArrowRight'];
+        const jump = gameState.keys['Space'] || gameState.keys['KeyW'] || gameState.keys['ArrowUp'];
+
+        if (moveLeft && !moveRight) {
+            p.vx = -MOVE_SPEED;
+            p.facing = -1;
+            p.walkFrame += dt * 10;
+        } else if (moveRight && !moveLeft) {
+            p.vx = MOVE_SPEED;
+            p.facing = 1;
+            p.walkFrame += dt * 10;
+        } else {
+            p.vx = 0;
+            p.walkFrame = 0;
+        }
+
+        if (jump && p.onGround) {
+            p.vy = JUMP_FORCE;
+            p.onGround = false;
+        }
+
+        p.vy = Math.min(900, p.vy + GRAVITY * dt);
+        moveEntityWithCollisions(p, dt);
+
+        // Temporizadores de invulnerabilidad y ataque
+        if (p.invulnTimer > 0) p.invulnTimer -= dt;
+        if (p.swingTimer > 0) p.swingTimer -= dt;
+
+        // Regeneración pasiva lenta de vida
+        if (p.hp < p.maxHp) {
+            p.hp = Math.min(p.maxHp, p.hp + 1.5 * dt);
+        }
+
+        // Actualizar coordenadas del ratón en el mundo
+        gameState.mouse.worldX = gameState.mouse.x + gameState.camera.x;
+        gameState.mouse.worldY = gameState.mouse.y + gameState.camera.y;
+
+        // Acciones con ratón (Clic izquierdo: Atacar / Minar | Clic derecho: Colocar bloque)
+        if (gameState.mouse.leftDown) {
+            handlePrimaryAction(dt);
+        } else {
+            gameState.mining.active = false;
+            gameState.mining.progress = 0;
+        }
+
+        if (gameState.mouse.rightDown) {
+            handlePlaceBlock();
+        }
+    }
+
+    function handlePrimaryAction(dt) {
+        const p = gameState.player;
+        const centerX = p.x + p.width / 2;
+        const centerY = p.y + p.height / 2;
+
+        // Orientar jugador hacia el cursor
+        p.facing = gameState.mouse.worldX >= centerX ? 1 : -1;
+
+        // Iniciar animación de golpe/herramienta
+        if (p.swingTimer <= 0) {
+            p.swingTimer = p.swingDuration;
+            checkMeleeAttack();
+        }
+
+        // Minar bloque bajo el cursor si está dentro del alcance
+        const tx = Math.floor(gameState.mouse.worldX / TILE_SIZE);
+        const ty = Math.floor(gameState.mouse.worldY / TILE_SIZE);
+        const dist = Math.hypot((tx + 0.5) * TILE_SIZE - centerX, (ty + 0.5) * TILE_SIZE - centerY);
+
+        if (dist <= REACH_DISTANCE && tx >= 0 && tx < WORLD_WIDTH && ty >= 0 && ty < WORLD_HEIGHT) {
+            const tileId = gameState.tiles[ty][tx];
+            if (tileId !== TILES.AIR) {
+                if (gameState.mining.tileX !== tx || gameState.mining.tileY !== ty) {
+                    gameState.mining.tileX = tx;
+                    gameState.mining.tileY = ty;
+                    gameState.mining.progress = 0;
+                }
+                gameState.mining.active = true;
+
+                const held = gameState.character.inventory[p.selectedSlot];
+                const toolPower = (held && held.type === 'tool') ? held.power : 0.85;
+                const hardness = TILE_DATA[tileId].hardness || 0.5;
+
+                gameState.mining.progress += (toolPower / hardness) * dt;
+
+                if (gameState.mining.progress >= 1) {
+                    // Romper bloque
+                    gameState.tiles[ty][tx] = TILES.AIR;
+                    addItemToInventory(tileId);
+                    spawnParticles((tx + 0.5) * TILE_SIZE, (ty + 0.5) * TILE_SIZE, TILE_DATA[tileId].color || '#cbd5e1', 8);
+                    gameState.mining.progress = 0;
+                    gameState.mining.active = false;
+                }
+            }
+        }
+    }
+
+    function checkMeleeAttack() {
+        const p = gameState.player;
+        const held = gameState.character.inventory[p.selectedSlot];
+        const damage = (held && held.type === 'weapon') ? held.damage : 7;
+
+        const attackX = p.x + p.width / 2 + p.facing * 26;
+        const attackY = p.y + p.height / 2;
+        const attackRadius = 38;
+
+        for (let i = gameState.mobs.length - 1; i >= 0; i--) {
+            const m = gameState.mobs[i];
+            const mx = m.x + m.width / 2;
+            const my = m.y + m.height / 2;
+            if (Math.hypot(mx - attackX, my - attackY) <= attackRadius + m.width / 2) {
+                m.hp -= damage;
+                m.hurtTimer = 0.25;
+                m.vx = p.facing * 220;
+                m.vy = -180;
+                spawnParticles(mx, my, '#ef4444', 7);
+                addFloatingText(`-${damage}`, mx, m.y - 6, '#fbbf24');
+
+                if (m.hp <= 0) {
+                    const def = MOB_TYPES[m.type];
+                    spawnParticles(mx, my, def.color, 16);
+                    addFloatingText(`+${def.name}`, mx, m.y - 16, def.xpColor);
+                    gameState.mobs.splice(i, 1);
+                }
+            }
+        }
+    }
+
+    function handlePlaceBlock() {
+        const p = gameState.player;
+        const held = gameState.character.inventory[p.selectedSlot];
+        if (!held || held.type !== 'block' || held.count <= 0) return;
+
+        const tx = Math.floor(gameState.mouse.worldX / TILE_SIZE);
+        const ty = Math.floor(gameState.mouse.worldY / TILE_SIZE);
+        if (tx < 0 || tx >= WORLD_WIDTH || ty < 0 || ty >= WORLD_HEIGHT) return;
+
+        const centerX = p.x + p.width / 2;
+        const centerY = p.y + p.height / 2;
+        const dist = Math.hypot((tx + 0.5) * TILE_SIZE - centerX, (ty + 0.5) * TILE_SIZE - centerY);
+
+        if (dist <= REACH_DISTANCE && gameState.tiles[ty][tx] === TILES.AIR) {
+            // Evitar colocar bloques sólidos encima del jugador
+            const tileRect = { x: tx * TILE_SIZE, y: ty * TILE_SIZE, w: TILE_SIZE, h: TILE_SIZE };
+            const overlapsPlayer =
+                TILE_DATA[held.tileId].solid &&
+                p.x < tileRect.x + tileRect.w &&
+                p.x + p.width > tileRect.x &&
+                p.y < tileRect.y + tileRect.h &&
+                p.y + p.height > tileRect.y;
+
+            if (!overlapsPlayer) {
+                gameState.tiles[ty][tx] = held.tileId;
+                held.count--;
+                if (held.count <= 0) {
+                    gameState.character.inventory[p.selectedSlot] = null;
+                }
+                renderHotbarUI();
+            }
+        }
+    }
+
+    // --- INTELIGENCIA ARTIFICIAL DE ENEMIGOS (MOBS) ---
+    function updateMobs(dt) {
+        const p = gameState.player;
+        const px = p.x + p.width / 2;
+        const py = p.y + p.height / 2;
+
+        // Generar nuevos mobs si hay pocos cerca
+        gameState.mobSpawnTimer += dt;
+        if (gameState.mobSpawnTimer >= 6) {
+            gameState.mobSpawnTimer = 0;
+            if (gameState.mobs.length < 36) {
+                trySpawnNearbyMob();
+            }
+        }
+
+        for (let i = 0; i < gameState.mobs.length; i++) {
+            const m = gameState.mobs[i];
+            const def = MOB_TYPES[m.type];
+            if (!def) continue;
+
+            if (m.hurtTimer > 0) m.hurtTimer -= dt;
+            m.aiTimer -= dt;
+
+            const mx = m.x + m.width / 2;
+            const my = m.y + m.height / 2;
+            const distToPlayer = Math.hypot(px - mx, py - my);
+
+            // Solo simular mobs cercanos al jugador para alto rendimiento
+            if (distToPlayer > 1400) continue;
+
+            const aggroRange = 280;
+            const chasing = distToPlayer < aggroRange;
+
+            if (def.ai === 'slime') {
+                if (m.onGround) {
+                    m.vx *= 0.8;
+                    if (m.aiTimer <= 0) {
+                        m.facing = chasing ? (px >= mx ? 1 : -1) : (Math.random() < 0.5 ? 1 : -1);
+                        m.vx = m.facing * def.speed * 1.45;
+                        m.vy = -340;
+                        m.onGround = false;
+                        m.aiTimer = chasing ? 0.95 : 1.7 + Math.random();
+                    }
+                }
+                m.vy = Math.min(850, m.vy + GRAVITY * dt);
+                moveEntityWithCollisions(m, dt);
+
+            } else if (def.ai === 'walker') {
+                if (chasing) {
+                    m.facing = px >= mx ? 1 : -1;
+                } else if (m.aiTimer <= 0) {
+                    m.facing = Math.random() < 0.5 ? 1 : -1;
+                    m.aiTimer = 2 + Math.random() * 2;
+                }
+
+                if (m.hurtTimer <= 0.1) {
+                    m.vx = m.facing * (chasing ? def.speed : def.speed * 0.55);
+                }
+
+                // Saltar si choca contra un muro
+                const frontTileX = Math.floor((m.facing > 0 ? m.x + m.width + 4 : m.x - 4) / TILE_SIZE);
+                const footTileY = Math.floor((m.y + m.height - 4) / TILE_SIZE);
+                if (m.onGround && isTileSolid(frontTileX, footTileY)) {
+                    m.vy = -420;
+                    m.onGround = false;
+                }
+
+                m.vy = Math.min(850, m.vy + GRAVITY * dt);
+                moveEntityWithCollisions(m, dt);
+
+            } else if (def.ai === 'flyer') {
+                if (chasing) {
+                    const angle = Math.atan2(py - my, px - mx);
+                    m.vx = Math.cos(angle) * def.speed;
+                    m.vy = Math.sin(angle) * def.speed;
+                    m.facing = m.vx >= 0 ? 1 : -1;
+                } else {
+                    if (m.aiTimer <= 0) {
+                        m.facing = Math.random() < 0.5 ? 1 : -1;
+                        m.aiTimer = 1.5 + Math.random() * 1.5;
+                    }
+                    m.vx = m.facing * def.speed * 0.5;
+                    m.vy = Math.sin(performance.now() * 0.005 + i) * 45;
+                }
+                moveEntityWithCollisions(m, dt);
+            }
+
+            // Colisión con el jugador -> Daño al jugador
+            if (
+                p.invulnTimer <= 0 &&
+                p.x < m.x + m.width &&
+                p.x + p.width > m.x &&
+                p.y < m.y + m.height &&
+                p.y + p.height > m.y
+            ) {
+                damagePlayer(def.damage, mx < px ? 1 : -1);
+            }
+        }
+    }
+
+    function damagePlayer(amount, knockDir) {
+        const p = gameState.player;
+        p.hp = Math.max(0, p.hp - amount);
+        p.invulnTimer = 0.85;
+        p.vx = knockDir * 260;
+        p.vy = -240;
+        spawnParticles(p.x + p.width / 2, p.y + p.height / 2, '#ef4444', 10);
+        addFloatingText(`-${amount}`, p.x + p.width / 2, p.y - 10, '#f87171');
+
+        if (p.hp <= 0) {
+            // Reaparición en el punto inicial sin perder progreso del mundo
+            p.hp = p.maxHp;
+            p.x = gameState.world.spawnX;
+            p.y = gameState.world.spawnY;
+            p.vx = 0;
+            p.vy = 0;
+            resolveInitialPlayerStuck();
+            showToast('💀 Has caído. Reapareciendo en el punto inicial...');
+        }
+    }
+
+    function trySpawnNearbyMob() {
+        const p = gameState.player;
+        const pTileX = Math.floor(p.x / TILE_SIZE);
+        const pTileY = Math.floor(p.y / TILE_SIZE);
+        const offsetX = (Math.random() < 0.5 ? -1 : 1) * Math.floor(24 + Math.random() * 16);
+        const spawnX = pTileX + offsetX;
+        if (spawnX < 5 || spawnX >= WORLD_WIDTH - 5) return;
+
+        // Buscar superficie o cueva vacía cercana
+        const startY = Math.max(5, pTileY - 12);
+        const endY = Math.min(WORLD_HEIGHT - 4, pTileY + 12);
+        for (let y = startY; y < endY; y++) {
+            if (!isTileSolid(spawnX, y) && !isTileSolid(spawnX, y - 1) && isTileSolid(spawnX, y + 1)) {
+                const biome = y > 56 ? BIOMES.CAVES : getBiomeAtX(spawnX);
+                const mobKey = pickMobForBiome(biome.id, new SeededRandom(Math.random()));
+                gameState.mobs.push(createMobInstance(mobKey, spawnX * TILE_SIZE, (y - 1) * TILE_SIZE));
+                break;
+            }
+        }
+    }
+
+    // --- PARTÍCULAS Y TEXTOS FLOTANTES ---
+    function spawnParticles(x, y, color, count) {
+        for (let i = 0; i < count; i++) {
+            gameState.particles.push({
+                x,
+                y,
+                vx: (Math.random() - 0.5) * 180,
+                vy: (Math.random() - 0.8) * 180,
+                size: 3 + Math.random() * 3,
+                color,
+                life: 0.4 + Math.random() * 0.3
+            });
+        }
+    }
+
+    function addFloatingText(text, x, y, color) {
+        gameState.floatingTexts.push({
+            text,
+            x,
+            y,
+            vy: -45,
+            color,
+            life: 0.9
+        });
+    }
+
+    function updateEffects(dt) {
+        for (let i = gameState.particles.length - 1; i >= 0; i--) {
+            const pt = gameState.particles[i];
+            pt.x += pt.vx * dt;
+            pt.y += pt.vy * dt;
+            pt.vy += 450 * dt;
+            pt.life -= dt;
+            if (pt.life <= 0) gameState.particles.splice(i, 1);
+        }
+        for (let i = gameState.floatingTexts.length - 1; i >= 0; i--) {
+            const ft = gameState.floatingTexts[i];
+            ft.y += ft.vy * dt;
+            ft.life -= dt;
+            if (ft.life <= 0) gameState.floatingTexts.splice(i, 1);
+        }
+    }
+
+    // --- RENDERIZADO EN CANVAS (MUNDO, CIELO DÍA/NOCHE, ENTIDADES Y MINIMAPA) ---
+    function getCurrentBiome() {
+        const tx = Math.floor((gameState.player.x + gameState.player.width / 2) / TILE_SIZE);
+        const ty = Math.floor((gameState.player.y + gameState.player.height / 2) / TILE_SIZE);
+        if (ty > 56) return BIOMES.CAVES;
+        return getBiomeAtX(tx);
+    }
+
+    function renderWorld() {
+        const w = canvas.width;
+        const h = canvas.height;
+        const biome = getCurrentBiome();
+
+        // Ciclo día/noche (0.0 a 1.0; 0.25 = amanecer, 0.5 = mediodía, 0.75 = atardecer, 0.0 = medianoche)
+        const t = gameState.world.timeOfDay;
+        const daylight = Math.max(0.12, Math.sin(t * Math.PI)); // 0.12 noche -> 1.0 día
+
+        // Degradado de cielo dinámico según bioma y hora
+        const skyGrad = ctx.createLinearGradient(0, 0, 0, h);
+        skyGrad.addColorStop(0, blendDarkness(biome.skyTop, 1 - daylight));
+        skyGrad.addColorStop(1, blendDarkness(biome.skyBot, 1 - daylight));
+        ctx.fillStyle = skyGrad;
+        ctx.fillRect(0, 0, w, h);
+
+        // Sol / Luna y Estrellas
+        renderCelestialBodies(w, h, t, daylight);
+
+        // Montañas lejanas (Parallax)
+        renderParallaxHills(w, h, biome, daylight);
+
+        // Guardar estado para aplicar cámara
+        ctx.save();
+        ctx.translate(-Math.floor(gameState.camera.x), -Math.floor(gameState.camera.y));
+
+        const startCol = Math.max(0, Math.floor(gameState.camera.x / TILE_SIZE));
+        const endCol = Math.min(WORLD_WIDTH - 1, Math.ceil((gameState.camera.x + w) / TILE_SIZE));
+        const startRow = Math.max(0, Math.floor(gameState.camera.y / TILE_SIZE));
+        const endRow = Math.min(WORLD_HEIGHT - 1, Math.ceil((gameState.camera.y + h) / TILE_SIZE));
+
+        // Dibujar bloques visibles
+        for (let y = startRow; y <= endRow; y++) {
+            for (let x = startCol; x <= endCol; x++) {
+                const tileId = gameState.tiles[y][x];
+                if (tileId === TILES.AIR) continue;
+
+                const px = x * TILE_SIZE;
+                const py = y * TILE_SIZE;
+                const info = TILE_DATA[tileId];
+
+                if (tileId === TILES.TORCH) {
+                    // Antorcha con resplandor
+                    ctx.fillStyle = '#78350f';
+                    ctx.fillRect(px + 10, py + 8, 4, 16);
+                    ctx.fillStyle = '#fb923c';
+                    ctx.beginPath();
+                    ctx.arc(px + 12, py + 7, 5 + Math.sin(performance.now() * 0.015 + x) * 1.2, 0, Math.PI * 2);
+                    ctx.fill();
+                    continue;
+                }
+
+                ctx.fillStyle = info.color;
+                ctx.fillRect(px, py, TILE_SIZE, TILE_SIZE);
+
+                // Detalles visuales de textura por tipo de bloque
+                if (info.topColor) {
+                    ctx.fillStyle = info.topColor;
+                    ctx.fillRect(px, py, TILE_SIZE, 5);
+                }
+                if (tileId === TILES.COPPER_ORE || tileId === TILES.GOLD_ORE) {
+                    ctx.fillStyle = '#475569';
+                    ctx.fillRect(px, py, TILE_SIZE, 4);
+                    ctx.fillRect(px, py + TILE_SIZE - 4, TILE_SIZE, 4);
+                }
+                if (tileId === TILES.CACTUS) {
+                    ctx.strokeStyle = '#14532d';
+                    ctx.lineWidth = 2;
+                    ctx.strokeRect(px + 3, py + 1, TILE_SIZE - 6, TILE_SIZE - 2);
+                }
+
+                // Sombreado sutil de borde de bloque
+                ctx.strokeStyle = 'rgba(0,0,0,0.14)';
+                ctx.lineWidth = 1;
+                ctx.strokeRect(px + 0.5, py + 0.5, TILE_SIZE - 1, TILE_SIZE - 1);
+
+                // Oscurecimiento en profundidad subterránea
+                if (y > 58) {
+                    const depthAlpha = Math.min(0.45, (y - 58) * 0.012);
+                    ctx.fillStyle = `rgba(2, 6, 23, ${depthAlpha})`;
+                    ctx.fillRect(px, py, TILE_SIZE, TILE_SIZE);
+                }
+            }
+        }
+
+        // Indicador de minería / grietas sobre el bloque objetivo
+        if (gameState.mining.active && gameState.mining.progress > 0) {
+            const mx = gameState.mining.tileX * TILE_SIZE;
+            const my = gameState.mining.tileY * TILE_SIZE;
+            ctx.strokeStyle = '#fbbf24';
+            ctx.lineWidth = 2;
+            ctx.strokeRect(mx + 1, my + 1, TILE_SIZE - 2, TILE_SIZE - 2);
+
+            ctx.fillStyle = `rgba(0, 0, 0, ${gameState.mining.progress * 0.55})`;
+            const inset = (1 - gameState.mining.progress) * (TILE_SIZE / 2);
+            ctx.fillRect(mx + inset, my + inset, TILE_SIZE - inset * 2, TILE_SIZE - inset * 2);
+        }
+
+        // Resaltado del cursor en el mundo si está dentro del alcance
+        const hoverTx = Math.floor(gameState.mouse.worldX / TILE_SIZE);
+        const hoverTy = Math.floor(gameState.mouse.worldY / TILE_SIZE);
+        const pCenter = { x: gameState.player.x + gameState.player.width / 2, y: gameState.player.y + gameState.player.height / 2 };
+        if (Math.hypot((hoverTx + 0.5) * TILE_SIZE - pCenter.x, (hoverTy + 0.5) * TILE_SIZE - pCenter.y) <= REACH_DISTANCE) {
+            ctx.strokeStyle = 'rgba(255, 255, 255, 0.35)';
+            ctx.lineWidth = 1.5;
+            ctx.strokeRect(hoverTx * TILE_SIZE, hoverTy * TILE_SIZE, TILE_SIZE, TILE_SIZE);
+        }
+
+        // Renderizar Mobs
+        renderMobs();
+
+        // Renderizar Jugador
+        renderPlayer();
+
+        // Renderizar Partículas y Textos Flotantes
+        renderParticlesAndTexts();
+
+        ctx.restore();
+    }
+
+    function renderCelestialBodies(w, h, t, daylight) {
+        // Estrellas visibles de noche
+        if (daylight < 0.55) {
+            ctx.fillStyle = `rgba(255, 255, 255, ${(0.55 - daylight) * 1.6})`;
+            for (let i = 0; i < 45; i++) {
+                const sx = (i * 197) % w;
+                const sy = (i * 89) % (h * 0.55);
+                ctx.fillRect(sx, sy, 2, 2);
+            }
+        }
+        // Sol o Luna cruzando el arco del cielo
+        const sunX = t * w;
+        const sunY = h * 0.42 - Math.sin(t * Math.PI) * (h * 0.32);
+        ctx.fillStyle = daylight > 0.3 ? '#fde047' : '#e2e8f0';
+        ctx.beginPath();
+        ctx.arc(sunX, sunY, daylight > 0.3 ? 24 : 18, 0, Math.PI * 2);
+        ctx.fill();
+    }
+
+    function renderParallaxHills(w, h, biome, daylight) {
+        const hillColor = biome.id === 'DESERT' ? '#d97706' :
+                          biome.id === 'TUNDRA' ? '#bae6fd' :
+                          biome.id === 'JUNGLE' ? '#065f46' : '#1e40af';
+        ctx.fillStyle = blendDarkness(hillColor, 1 - daylight * 0.85);
+        ctx.beginPath();
+        ctx.moveTo(0, h);
+        for (let sx = 0; sx <= w + 40; sx += 40) {
+            const wx = sx + gameState.camera.x * 0.2;
+            const hy = h * 0.65 + Math.sin(wx * 0.004) * 45 + Math.cos(wx * 0.009) * 20;
+            ctx.lineTo(sx, hy);
+        }
+        ctx.lineTo(w, h);
+        ctx.closePath();
+        ctx.fill();
+    }
+
+    function blendDarkness(hex, darkness) {
+        const d = Math.max(0, Math.min(0.82, darkness));
+        const num = parseInt(hex.replace('#', ''), 16);
+        const r = Math.round(((num >> 16) & 255) * (1 - d));
+        const g = Math.round(((num >> 8) & 255) * (1 - d));
+        const b = Math.round((num & 255) * (1 - d));
+        return `rgb(${r},${g},${b})`;
+    }
+
+    function renderPlayer() {
+        const p = gameState.player;
+        const c = gameState.character;
+
+        // Parpadeo de invulnerabilidad
+        if (p.invulnTimer > 0 && Math.floor(p.invulnTimer * 18) % 2 === 0) return;
+
+        ctx.save();
+        ctx.translate(Math.round(p.x + p.width / 2), Math.round(p.y));
+        ctx.scale(p.facing, 1);
+
+        const legSwing = Math.sin(p.walkFrame) * 4;
+
+        // Piernas (pantalón)
+        ctx.fillStyle = c.pantsColor || '#1e3a8a';
+        ctx.fillRect(-6 + legSwing, 26, 5, 14);
+        ctx.fillRect(1 - legSwing, 26, 5, 14);
+
+        // Torso (camisa)
+        ctx.fillStyle = c.shirtColor || '#3b82f6';
+        ctx.fillRect(-7, 13, 14, 14);
+
+        // Cabeza
+        ctx.fillStyle = '#fed7aa';
+        ctx.fillRect(-6, 2, 12, 11);
+
+        // Cabello
+        ctx.fillStyle = c.hairColor || '#78350f';
+        ctx.fillRect(-7, 0, 14, 4);
+        ctx.fillRect(-7, 3, 3, 6);
+
+        // Ojo
+        ctx.fillStyle = '#0f172a';
+        ctx.fillRect(2, 5, 2, 3);
+
+        // Arma / Herramienta equipada en la mano
+        const held = c.inventory[p.selectedSlot];
+        if (held) {
+            ctx.save();
+            ctx.translate(4, 18);
+            const swingAngle = p.swingTimer > 0
+                ? -1.2 + (1 - p.swingTimer / p.swingDuration) * 2.4
+                : -0.35;
+            ctx.rotate(swingAngle);
+
+            if (held.type === 'weapon') {
+                // Espada pixelada
+                ctx.fillStyle = '#78350f';
+                ctx.fillRect(-2, -3, 6, 4);
+                ctx.fillStyle = '#f59e0b';
+                ctx.fillRect(4, -5, 3, 8);
+                ctx.fillStyle = '#e2e8f0';
+                ctx.fillRect(7, -2, 22, 4);
+            } else if (held.type === 'tool') {
+                // Pico pixelado
+                ctx.fillStyle = '#78350f';
+                ctx.fillRect(0, -1, 18, 3);
+                ctx.fillStyle = '#d97706';
+                ctx.fillRect(15, -7, 3, 15);
+            } else if (held.type === 'block') {
+                ctx.fillStyle = TILE_DATA[held.tileId]?.color || '#fff';
+                ctx.fillRect(4, -5, 10, 10);
+            }
+            ctx.restore();
+        }
+
+        ctx.restore();
+    }
+
+    function renderMobs() {
+        for (const m of gameState.mobs) {
+            const def = MOB_TYPES[m.type];
+            if (!def) continue;
+
+            // Descartar si está fuera de pantalla
+            if (
+                m.x + m.width < gameState.camera.x - 50 ||
+                m.x > gameState.camera.x + canvas.width + 50
+            ) continue;
+
+            ctx.save();
+            ctx.translate(Math.round(m.x + m.width / 2), Math.round(m.y));
+            ctx.scale(m.facing, 1);
+
+            ctx.fillStyle = m.hurtTimer > 0 ? '#ffffff' : def.color;
+
+            if (def.ai === 'slime') {
+                // Cuerpo gelatinoso redondeado
+                ctx.beginPath();
+                ctx.arc(0, m.height, m.width / 2, Math.PI, 0);
+                ctx.fill();
+                ctx.fillStyle = '#0f172a';
+                ctx.fillRect(3, m.height - 9, 3, 3);
+            } else if (def.ai === 'flyer') {
+                // Cuerpo alado (Avispón / Murciélago)
+                ctx.fillRect(-m.width / 2, 4, m.width, m.height - 6);
+                const wingFlap = Math.sin(performance.now() * 0.03) * 6;
+                ctx.fillStyle = 'rgba(255,255,255,0.65)';
+                ctx.fillRect(-6, -4 + wingFlap, 12, 8);
+                ctx.fillStyle = '#ef4444';
+                ctx.fillRect(4, 7, 3, 3);
+            } else {
+                // Criaturas terrestres (Momia, Esqueleto, Esquimal, Escorpión)
+                ctx.fillRect(-m.width / 2, 0, m.width, m.height);
+                ctx.fillStyle = '#ef4444';
+                ctx.fillRect(3, 6, 3, 3);
+            }
+
+            ctx.restore();
+
+            // Barra de vida sobre el enemigo si está herido
+            if (m.hp < m.maxHp) {
+                const barW = 28;
+                const bx = m.x + m.width / 2 - barW / 2;
+                const by = m.y - 9;
+                ctx.fillStyle = 'rgba(15, 23, 42, 0.85)';
+                ctx.fillRect(bx, by, barW, 4);
+                ctx.fillStyle = '#ef4444';
+                ctx.fillRect(bx, by, barW * Math.max(0, m.hp / m.maxHp), 4);
+            }
+        }
+    }
+
+    function renderParticlesAndTexts() {
+        for (const pt of gameState.particles) {
+            ctx.fillStyle = pt.color;
+            ctx.fillRect(pt.x, pt.y, pt.size, pt.size);
+        }
+        ctx.font = 'bold 12px Inter, sans-serif';
+        ctx.textAlign = 'center';
+        for (const ft of gameState.floatingTexts) {
+            ctx.fillStyle = ft.color;
+            ctx.fillText(ft.text, ft.x, ft.y);
+        }
+    }
+
+    function drawMinimap() {
+        const mw = minimapCanvas.width;
+        const mh = minimapCanvas.height;
+        minimapCtx.fillStyle = '#0f172a';
+        minimapCtx.fillRect(0, 0, mw, mh);
+
+        const stepX = WORLD_WIDTH / mw;
+        const stepY = WORLD_HEIGHT / mh;
+
+        for (let py = 0; py < mh; py++) {
+            const wy = Math.floor(py * stepY);
+            for (let px = 0; px < mw; px++) {
+                const wx = Math.floor(px * stepX);
+                const tile = gameState.tiles[wy]?.[wx];
+                if (tile && tile !== TILES.AIR) {
+                    minimapCtx.fillStyle = TILE_DATA[tile].color || '#64748b';
+                    minimapCtx.fillRect(px, py, 1, 1);
+                }
+            }
+        }
+
+        // Punto del jugador en el minimapa
+        const playerMx = (gameState.player.x / TILE_SIZE / WORLD_WIDTH) * mw;
+        const playerMy = (gameState.player.y / TILE_SIZE / WORLD_HEIGHT) * mh;
+        minimapCtx.fillStyle = '#fbbf24';
+        minimapCtx.fillRect(playerMx - 2, playerMy - 2, 4, 4);
+    }
+
+    // --- ACTUALIZACIÓN DE HUD ---
+    function updateHudUI() {
+        const p = gameState.player;
+        const hpPct = Math.max(0, Math.min(100, (p.hp / p.maxHp) * 100));
+        document.getElementById('hpBarFill').style.width = `${hpPct}%`;
+        document.getElementById('hpText').textContent = `${Math.ceil(p.hp)} / ${p.maxHp}`;
+
+        const biome = getCurrentBiome();
+        document.getElementById('biomeIcon').textContent = biome.icon;
+        document.getElementById('biomeName').textContent = biome.name;
+
+        // Reloj del mundo (24h)
+        const totalMinutes = Math.floor(gameState.world.timeOfDay * 24 * 60);
+        const hrs = String(Math.floor(totalMinutes / 60) % 24).padStart(2, '0');
+        const mins = String(totalMinutes % 60).padStart(2, '0');
+        const isDay = gameState.world.timeOfDay > 0.22 && gameState.world.timeOfDay < 0.78;
+        document.getElementById('timeIcon').textContent = isDay ? '☀️' : '🌙';
+        document.getElementById('timeText').textContent = `${hrs}:${mins}`;
+
+        const tx = Math.floor(p.x / TILE_SIZE);
+        const ty = Math.floor(p.y / TILE_SIZE);
+        document.getElementById('coordsText').textContent = `X:${tx} Y:${ty}`;
+    }
+
+    // --- BUCLE PRINCIPAL ---
+    let lastTimestamp = 0;
+
+    function gameLoop(timestamp) {
+        const dt = Math.min(0.05, (timestamp - lastTimestamp) / 1000 || 0.016);
+        lastTimestamp = timestamp;
+
+        if (gameState.running && !gameState.paused) {
+            // Avanzar ciclo día/noche (1 día completo = ~4 minutos reales)
+            gameState.world.timeOfDay = (gameState.world.timeOfDay + dt * 0.004) % 1;
+
+            updatePlayer(dt);
+            updateMobs(dt);
+            updateEffects(dt);
+
+            // Seguimiento suave de cámara limitado a los bordes del mundo
+            const targetCamX = gameState.player.x + gameState.player.width / 2 - canvas.width / 2;
+            const targetCamY = gameState.player.y + gameState.player.height / 2 - canvas.height / 2;
+            gameState.camera.x += (targetCamX - gameState.camera.x) * 0.14;
+            gameState.camera.y += (targetCamY - gameState.camera.y) * 0.14;
+
+            gameState.camera.x = Math.max(0, Math.min(WORLD_WIDTH * TILE_SIZE - canvas.width, gameState.camera.x));
+            gameState.camera.y = Math.max(0, Math.min(WORLD_HEIGHT * TILE_SIZE - canvas.height, gameState.camera.y));
+
+            renderWorld();
+            updateHudUI();
+
+            // Actualizar minimapa periódicamente
+            gameState.minimapTimer += dt;
+            if (gameState.minimapTimer >= 0.6) {
+                gameState.minimapTimer = 0;
+                drawMinimap();
+            }
+
+            // Autoguardado cada 30 segundos
+            gameState.autoSaveTimer += dt;
+            if (gameState.autoSaveTimer >= 30) {
+                gameState.autoSaveTimer = 0;
+                saveCurrentGame(true);
+            }
+        }
+
+        requestAnimationFrame(gameLoop);
+    }
+
+    // --- EVENTOS DE ENTRADA (TECLADO, RATÓN, TÁCTIL Y REDIMENSIÓN) ---
+    function resizeCanvas() {
+        canvas.width = window.innerWidth;
+        canvas.height = window.innerHeight;
+    }
+    window.addEventListener('resize', resizeCanvas);
+
+    window.addEventListener('keydown', (e) => {
+        gameState.keys[e.code] = true;
+
+        if (e.code === 'Escape' && gameState.running) {
+            togglePauseModal();
+        }
+        if (e.code === 'F5' && gameState.running) {
+            e.preventDefault();
+            saveCurrentGame(false);
+        }
+        // Teclas 1-8 para seleccionar slot de hotbar
+        if (e.code.startsWith('Digit') && gameState.running) {
+            const num = parseInt(e.code.replace('Digit', ''), 10);
+            if (num >= 1 && num <= 8) {
+                gameState.player.selectedSlot = num - 1;
+                renderHotbarUI();
+            }
+        }
+    });
+
+    window.addEventListener('keyup', (e) => {
+        gameState.keys[e.code] = false;
+    });
+
+    canvas.addEventListener('mousemove', (e) => {
+        gameState.mouse.x = e.clientX;
+        gameState.mouse.y = e.clientY;
+    });
+
+    canvas.addEventListener('mousedown', (e) => {
+        if (!gameState.running || gameState.paused) return;
+        gameState.mouse.x = e.clientX;
+        gameState.mouse.y = e.clientY;
+        if (e.button === 0) gameState.mouse.leftDown = true;
+        if (e.button === 2) gameState.mouse.rightDown = true;
+    });
+
+    window.addEventListener('mouseup', (e) => {
+        if (e.button === 0) gameState.mouse.leftDown = false;
+        if (e.button === 2) gameState.mouse.rightDown = false;
+    });
+
+    canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+
+    canvas.addEventListener('wheel', (e) => {
+        if (!gameState.running || gameState.paused) return;
+        const dir = e.deltaY > 0 ? 1 : -1;
+        gameState.player.selectedSlot = (gameState.player.selectedSlot + dir + 8) % 8;
+        renderHotbarUI();
+    });
+
+    // Soporte táctil para dispositivos móviles
+    canvas.addEventListener('touchstart', (e) => {
+        if (!gameState.running || gameState.paused) return;
+        const touch = e.touches[0];
+        gameState.mouse.x = touch.clientX;
+        gameState.mouse.y = touch.clientY;
+        if (gameState.touchMode === 'mine') {
+            gameState.mouse.leftDown = true;
+        } else {
+            gameState.mouse.rightDown = true;
+        }
+    }, { passive: true });
+
+    canvas.addEventListener('touchmove', (e) => {
+        if (!gameState.running || gameState.paused) return;
+        const touch = e.touches[0];
+        gameState.mouse.x = touch.clientX;
+        gameState.mouse.y = touch.clientY;
+    }, { passive: true });
+
+    canvas.addEventListener('touchend', () => {
+        gameState.mouse.leftDown = false;
+        gameState.mouse.rightDown = false;
+    });
+
+    // Botones táctiles en pantalla
+    const bindHoldButton = (btnId, keyCode) => {
+        const el = document.getElementById(btnId);
+        el.addEventListener('touchstart', (e) => { e.preventDefault(); gameState.keys[keyCode] = true; });
+        el.addEventListener('touchend', (e) => { e.preventDefault(); gameState.keys[keyCode] = false; });
+    };
+    bindHoldButton('touchLeft', 'ArrowLeft');
+    bindHoldButton('touchRight', 'ArrowRight');
+    bindHoldButton('touchJump', 'Space');
+
+    document.getElementById('touchModeToggle').addEventListener('click', (e) => {
+        gameState.touchMode = gameState.touchMode === 'mine' ? 'place' : 'mine';
+        e.target.textContent = gameState.touchMode === 'mine' ? 'Modo: Minar/Atacar' : 'Modo: Colocar';
+    });
+
+    // --- ARRANQUE INICIAL ---
+    window.onload = function () {
+        resizeCanvas();
+        initMenuUI();
+        requestAnimationFrame(gameLoop);
+    };
+    </script>
+</body>
+</html>
