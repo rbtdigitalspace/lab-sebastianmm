@@ -7,7 +7,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
   let audioCtx = null;
   let decodedBuffer = null;
-  let sensitivity = 2;
+  let difficulty = 'normal';
 
   const screens = {
     start: document.getElementById('start-screen'),
@@ -74,10 +74,10 @@ document.addEventListener('DOMContentLoaded', () => {
       }
 
       statusText.textContent = 'Generando notas...';
-      const beatmap = AudioAnalyzer.generateBeatmap(decodedBuffer, sensitivity);
+      const beatmap = AudioAnalyzer.generateBeatmap(decodedBuffer, difficulty);
 
       if (!beatmap || beatmap.length === 0) {
-        statusText.textContent = 'No se detectaron golpes rítmicos. Sube la densidad en Personalizar.';
+        statusText.textContent = 'No se detectaron golpes rítmicos. Prueba otra dificultad o canción.';
         return;
       }
 
@@ -150,11 +150,12 @@ document.addEventListener('DOMContentLoaded', () => {
     game.updateSettings({ scrollSpeed: val });
   });
 
-  document.getElementById('beat-sensitivity').addEventListener('input', (e) => {
-    sensitivity = Number(e.target.value);
-    const labels = { 1: 'Baja', 2: 'Media', 3: 'Alta' };
-    document.getElementById('val-sens').textContent = labels[sensitivity];
-  });
+  const difficultySelect = document.getElementById('difficulty-select');
+  if (difficultySelect) {
+    difficultySelect.addEventListener('change', (e) => {
+      difficulty = e.target.value;
+    });
+  }
 
   document.getElementById('arrow-shape').addEventListener('change', (e) => {
     game.updateSettings({ arrowShape: e.target.value });
