@@ -12,20 +12,15 @@ export class RhythmGame {
     this.isPlaying = false;
     this.startTime = 0;
 
-    // Estadísticas
     this.score = 0;
     this.combo = 0;
     this.maxCombo = 0;
     this.stats = { perfect: 0, great: 0, good: 0, miss: 0 };
     this.feedback = { text: '', color: '#fff', alpha: 0 };
 
-    // Estado visual de teclas presionadas
     this.keyPressed = [false, false, false, false];
-
-    // Teclas configurables por carril: 0=Izq, 1=Abajo, 2=Arriba, 3=Der
     this.laneKeys = ['ArrowLeft', 'ArrowDown', 'ArrowUp', 'ArrowRight'];
 
-    // Configuración personalizable por defecto
     this.settings = {
       scrollSpeed: 700,
       arrowShape: 'arrow',
@@ -37,8 +32,9 @@ export class RhythmGame {
   }
 
   resize() {
-    this.canvas.width = window.innerWidth;
-    this.canvas.height = this.canvas.parentElement.clientHeight || window.innerHeight - 70;
+    this.canvas.width = window.innerWidth || 800;
+    const parentHeight = this.canvas.parentElement ? this.canvas.parentElement.clientHeight : 0;
+    this.canvas.height = parentHeight > 120 ? parentHeight : Math.max(400, (window.innerHeight || 600) - 70);
   }
 
   updateSettings(newSettings) {
@@ -191,7 +187,6 @@ export class RhythmGame {
     const startX = (width - totalTrackWidth) / 2;
     const receptorY = height - 110;
 
-    // 1. Pista y carriles
     this.ctx.fillStyle = 'rgba(10, 15, 28, 0.75)';
     this.ctx.fillRect(startX, 0, totalTrackWidth, height);
 
@@ -220,7 +215,6 @@ export class RhythmGame {
       );
     }
 
-    // 2. Notas que caen
     for (const note of this.beatmap) {
       if (note.hit || note.missed) continue;
 
@@ -250,7 +244,6 @@ export class RhythmGame {
       }
     }
 
-    // 3. Feedback de precisión
     if (this.feedback.alpha > 0) {
       this.ctx.save();
       this.ctx.globalAlpha = this.feedback.alpha;
