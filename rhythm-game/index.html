@@ -53,8 +53,13 @@
         </div>
 
         <div class="setting-item">
-          <label for="beat-sensitivity">Densidad de flechas: <span id="val-sens">Media</span></label>
-          <input type="range" id="beat-sensitivity" min="1" max="3" step="1" value="2" />
+          <label for="difficulty-select">Dificultad del mapa</label>
+          <select id="difficulty-select">
+            <option value="easy">Fácil — Pulso principal y lectura limpia</option>
+            <option value="normal" selected>Normal — Ritmo balanceado y variado</option>
+            <option value="hard">Difícil — Más ataques, cortes y alternancias</option>
+            <option value="expert">Experto — Alta densidad y patrones rápidos</option>
+          </select>
         </div>
 
         <!-- Teclas Personalizables -->
