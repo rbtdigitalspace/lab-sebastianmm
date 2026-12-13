@@ -1,9 +1,4 @@
 export class AudioAnalyzer {
-  /**
-   * Analiza un AudioBuffer y genera una lista de notas { time, lane }
-   * @param {AudioBuffer} audioBuffer
-   * @param {number} sensitivity 1 (Baja), 2 (Media), 3 (Alta)
-   */
   static generateBeatmap(audioBuffer, sensitivity = 2) {
     const channelData = audioBuffer.getChannelData(0);
     const sampleRate = audioBuffer.sampleRate;
