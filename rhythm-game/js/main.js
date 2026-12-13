@@ -99,4 +99,98 @@ document.addEventListener('DOMContentLoaded', () => {
   });
   document.getElementById('btn-back-menu').addEventListener('click', () => showScreen('start'));
 
-  // 3. Re
+  // 3. Reasignación interactiva de teclas
+  const arrowsLabel = ['←', '↓', '↑', '→'];
+  const keybindButtons = document.querySelectorAll('.keybind-btn');
+  let listeningLane = null;
+
+  const formatKeyCode = (code) =>
+    code.replace(/^Key/, '').replace(/^Digit/, '');
+
+  const refreshKeybindLabels = () => {
+    keybindButtons.forEach((btn) => {
+      const lane = Number(btn.dataset.lane);
+      const code = game.laneKeys[lane];
+      btn.textContent = `${arrowsLabel[lane]} : ${formatKeyCode(code)}`;
+    });
+  };
+
+  refreshKeybindLabels();
+
+  keybindButtons.forEach((btn) => {
+    btn.addEventListener('click', () => {
+      keybindButtons.forEach(b => b.classList.remove('listening'));
+      listeningLane = Number(btn.dataset.lane);
+      btn.classList.add('listening');
+      btn.textContent = `${arrowsLabel[listeningLane]} : Pulsa tecla...`;
+    });
+  });
+
+  window.addEventListener('keydown', (e) => {
+    if (listeningLane === null) return;
+    e.preventDefault();
+    e.stopPropagation();
+
+    if (e.code !== 'Escape') {
+      game.setLaneKey(listeningLane, e.code);
+    }
+
+    listeningLane = null;
+    keybindButtons.forEach(b => b.classList.remove('listening'));
+    refreshKeybindLabels();
+  }, true);
+
+  // 4. Controles de Personalización
+  const customBg = document.getElementById('custom-bg');
+  const gameDimmer = document.getElementById('game-dimmer');
+
+  document.getElementById('scroll-speed').addEventListener('input', (e) => {
+    const val = Number(e.target.value);
+    document.getElementById('val-speed').textContent = val;
+    game.updateSettings({ scrollSpeed: val });
+  });
+
+  document.getElementById('beat-sensitivity').addEventListener('input', (e) => {
+    sensitivity = Number(e.target.value);
+    const labels = { 1: 'Baja', 2: 'Media', 3: 'Alta' };
+    document.getElementById('val-sens').textContent = labels[sensitivity];
+  });
+
+  document.getElementById('arrow-shape').addEventListener('change', (e) => {
+    game.updateSettings({ arrowShape: e.target.value });
+  });
+
+  const colorInputs = ['color-left', 'color-down', 'color-up', 'color-right'];
+  colorInputs.forEach((id, index) => {
+    document.getElementById(id).addEventListener('input', (e) => {
+      const updatedColors = [...game.settings.laneColors];
+      updatedColors[index] = e.target.value;
+      game.updateSettings({ laneColors: updatedColors });
+    });
+  });
+
+  document.getElementById('bg-color').addEventListener('input', (e) => {
+    customBg.style.backgroundColor = e.target.value;
+  });
+
+  document.getElementById('bg-image-upload').addEventListener('change', (e) => {
+    const file = e.target.files[0];
+    if (!file) return;
+    const imageUrl = URL.createObjectURL(file);
+    customBg.style.backgroundImage = `url(${imageUrl})`;
+  });
+
+  document.getElementById('btn-clear-bg').addEventListener('click', () => {
+    customBg.style.backgroundImage = 'none';
+  });
+
+  document.getElementById('bg-dim').addEventListener('input', (e) => {
+    const val = Number(e.target.value);
+    document.getElementById('val-dim').textContent = val;
+    gameDimmer.style.background = `rgba(0, 0, 0, ${val / 100})`;
+  });
+
+  document.getElementById('bubble-color').addEventListener('input', (e) => {
+    bubbles.setColor(e.target.value);
+  });
+});
