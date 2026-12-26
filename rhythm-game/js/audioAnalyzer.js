@@ -1,14 +1,11 @@
 export class AudioAnalyzer {
-  /**
-   * Analiza el AudioBuffer en múltiples bandas de frecuencia y genera un beatmap
-   * adaptado a la dificultad elegida ('easy' | 'normal' | 'hard' | 'expert').
-   */
   static generateBeatmap(audioBuffer, difficulty = 'normal') {
     const sampleRate = audioBuffer.sampleRate;
     const channelData = this._getMonoMix(audioBuffer);
 
     const frameSize = 1024;
     const hopSize = 512;
+    const frameDuration = hopSize / sampleRate;
 
     const frames = [];
     for (let start = 0; start + frameSize <= channelData.length; start += hopSize) {
@@ -22,8 +19,8 @@ export class AudioAnalyzer {
 
     if (frames.length < 10) return [];
 
-    const onsets = [];
     const contextWindow = 28;
+    const onsets = [];
 
     for (let i = 1; i < frames.length; i++) {
       const prev = frames[i - 1];
@@ -46,44 +43,58 @@ export class AudioAnalyzer {
         count++;
       }
 
-      lowAvg = count > 0 ? lowAvg / count : 0.0001;
-      midAvg = count > 0 ? midAvg / count : 0.0001;
-      highAvg = count > 0 ? highAvg / count : 0.0001;
+      lowAvg = count > 0 ? lowAvg / count : 1e-4;
+      midAvg = count > 0 ? midAvg / count : 1e-4;
+      highAvg = count > 0 ? highAvg / count : 1e-4;
 
-      const lowScore = curr.low > lowAvg * 1.12 ? (lowFlux / (lowAvg + 1e-5)) : 0;
-      const midScore = curr.mid > midAvg * 1.14 ? (midFlux / (midAvg + 1e-5)) : 0;
-      const highScore = curr.high > highAvg * 1.18 ? (highFlux / (highAvg + 1e-5)) : 0;
+      const lowScore = curr.low > lowAvg * 1.1 ? lowFlux / (lowAvg + 1e-5) : 0;
+      const midScore = curr.mid > midAvg * 1.12 ? midFlux / (midAvg + 1e-5) : 0;
+      const highScore = curr.high > highAvg * 1.15 ? highFlux / (highAvg + 1e-5) : 0;
 
-      const totalScore = lowScore * 1.25 + midScore * 1.1 + highScore * 0.95;
+      const totalScore = lowScore * 1.25 + midScore * 1.15 + highScore * 0.95;
 
-      if (totalScore > 0.15 && curr.time >= 1.2 && curr.time <= audioBuffer.duration - 1.2) {
+      let sustainFrames = 0;
+      const baseEnergy = curr.low + curr.mid * 0.8;
+      if (baseEnergy > 0.03) {
+        for (let k = i + 1; k < Math.min(frames.length, i + 75); k++) {
+          const nextE = frames[k].low + frames[k].mid * 0.8;
+          if (nextE >= baseEnergy * 0.58) {
+            sustainFrames++;
+          } else {
+            break;
+          }
+        }
+      }
+
+      const sustainDuration = sustainFrames * frameDuration;
+
+      if (curr.time >= 1.2 && curr.time <= audioBuffer.duration - 1.5) {
         onsets.push({
           time: curr.time,
+          low: curr.low,
           lowScore,
           midScore,
           highScore,
-          totalScore
+          totalScore,
+          sustainDuration,
+          frameEnergy: curr.low + curr.mid + curr.high
         });
       }
     }
 
     const preset = this._getDifficultyPreset(difficulty);
-    return this._buildNotesFromOnsets(onsets, preset);
+    return this._buildNotesFromOnsets(onsets, preset, audioBuffer.duration);
   }
 
   static _getMonoMix(audioBuffer) {
     const numChannels = audioBuffer.numberOfChannels;
     const length = audioBuffer.length;
-    if (numChannels === 1) {
-      return audioBuffer.getChannelData(0);
-    }
+    if (numChannels === 1) return audioBuffer.getChannelData(0);
 
     const mono = new Float32Array(length);
     for (let c = 0; c < numChannels; c++) {
-      const chData = audioBuffer.getChannelData(c);
-      for (let i = 0; i < length; i++) {
-        mono[i] += chData[i] / numChannels;
-      }
+      const ch = audioBuffer.getChannelData(c);
+      for (let i = 0; i < length; i++) mono[i] += ch[i] / numChannels;
     }
     return mono;
   }
@@ -92,10 +103,8 @@ export class AudioAnalyzer {
     const alphaLow = Math.min(1, (2 * Math.PI * 160) / sampleRate);
     let lp = 0;
     let lowSumSq = 0;
-
     let highSumSq = 0;
     let prevSample = samples[0] || 0;
-
     let totalSumSq = 0;
 
     for (let i = 0; i < samples.length; i++) {
@@ -113,80 +122,109 @@ export class AudioAnalyzer {
     const rmsTotal = Math.sqrt(totalSumSq / samples.length);
     const rmsLow = Math.sqrt(lowSumSq / samples.length);
     const rmsHigh = Math.min(rmsTotal, Math.sqrt(highSumSq / samples.length) * 0.65);
-    const rmsMid = Math.max(0, Math.sqrt(Math.max(0, rmsTotal * rmsTotal - rmsLow * rmsLow - rmsHigh * rmsHigh)));
+    const rmsMid = Math.max(
+      0,
+      Math.sqrt(Math.max(0, rmsTotal * rmsTotal - rmsLow * rmsLow - rmsHigh * rmsHigh))
+    );
 
-    return {
-      low: rmsLow,
-      mid: rmsMid,
-      high: rmsHigh
-    };
+    return { low: rmsLow, mid: rmsMid, high: rmsHigh };
   }
 
   static _getDifficultyPreset(difficulty) {
     const presets = {
       easy: {
         minGap: 0.34,
-        threshold: 1.45,
-        allowChords: false,
-        maxChordSize: 1
+        maxGapFill: 1.35,
+        threshold: 1.25,
+        minHold: 0.48,
+        holdChance: 0.22,
+        allowChords: false
       },
       normal: {
-        minGap: 0.20,
-        threshold: 0.95,
-        allowChords: false,
-        maxChordSize: 1
+        minGap: 0.21,
+        maxGapFill: 0.95,
+        threshold: 0.82,
+        minHold: 0.38,
+        holdChance: 0.30,
+        allowChords: false
       },
       hard: {
-        minGap: 0.13,
-        threshold: 0.65,
-        allowChords: true,
-        maxChordSize: 2
+        minGap: 0.14,
+        maxGapFill: 0.68,
+        threshold: 0.56,
+        minHold: 0.32,
+        holdChance: 0.35,
+        allowChords: true
       },
       expert: {
-        minGap: 0.085,
-        threshold: 0.42,
-        allowChords: true,
-        maxChordSize: 2
+        minGap: 0.095,
+        maxGapFill: 0.48,
+        threshold: 0.36,
+        minHold: 0.28,
+        holdChance: 0.38,
+        allowChords: true
       }
     };
-
     return presets[difficulty] || presets.normal;
   }
 
-  static _buildNotesFromOnsets(onsets, preset) {
+  static _buildNotesFromOnsets(onsets, preset, duration) {
     const beatmap = [];
     let lastNoteTime = -Infinity;
+    let lastEndTime = -Infinity;
     let lastLane = -1;
     let prevLane = -1;
     let direction = 1;
 
     for (const onset of onsets) {
-      if (onset.totalScore < preset.threshold) continue;
-      if (onset.time - lastNoteTime < preset.minGap) continue;
+      const gapFromLast = onset.time - lastNoteTime;
+      const isGapFill =
+        onset.frameEnergy > 0.035 &&
+        gapFromLast >= preset.maxGapFill &&
+        onset.time - lastEndTime >= preset.minGap * 1.4;
+
+      if (onset.totalScore < preset.threshold && !isGapFill) continue;
+      if (gapFromLast < preset.minGap) continue;
+      if (onset.time < lastEndTime + 0.06) continue;
 
       const lane = this._pickLaneForOnset(onset, lastLane, prevLane, direction);
-
       if (lane === 3) direction = -1;
       if (lane === 0) direction = 1;
 
+      const canMakeHold =
+        !isGapFill &&
+        onset.sustainDuration >= preset.minHold &&
+        Math.random() < preset.holdChance;
+
+      const holdDuration = canMakeHold
+        ? Math.min(2.2, Math.max(preset.minHold, onset.sustainDuration * 0.7))
+        : 0;
+
       beatmap.push({
         time: onset.time,
+        duration: holdDuration,
         lane,
         hit: false,
+        holdActive: false,
+        holdCompleted: false,
         missed: false
       });
 
       if (
+        !canMakeHold &&
         preset.allowChords &&
-        onset.totalScore > preset.threshold * 2.15 &&
-        onset.time - lastNoteTime > preset.minGap * 1.35
+        onset.totalScore > preset.threshold * 2.35 &&
+        gapFromLast > preset.minGap * 1.4
       ) {
         const secondLane = this._pickSecondaryLane(lane);
         if (secondLane !== -1) {
           beatmap.push({
             time: onset.time,
+            duration: 0,
             lane: secondLane,
             hit: false,
+            holdActive: false,
+            holdCompleted: false,
             missed: false
           });
         }
@@ -195,40 +233,30 @@ export class AudioAnalyzer {
       prevLane = lastLane;
       lastLane = lane;
       lastNoteTime = onset.time;
+      lastEndTime = Math.min(duration - 0.8, onset.time + holdDuration);
     }
 
-    return beatmap;
+    return beatmap.sort((a, b) => a.time - b.time);
   }
 
   static _pickLaneForOnset(onset, lastLane, prevLane, direction) {
     const { lowScore, midScore, highScore } = onset;
+    let pool;
+    if (lowScore >= midScore && lowScore >= highScore) pool = [0, 1];
+    else if (midScore >= highScore) pool = [1, 2];
+    else pool = highScore > 0.15 ? [2, 3] : [0, 1, 2, 3];
 
-    let candidatePool;
-    if (lowScore >= midScore && lowScore >= highScore) {
-      candidatePool = [0, 1];
-    } else if (midScore >= highScore) {
-      candidatePool = [1, 2];
-    } else {
-      candidatePool = highScore > 0.2 ? [2, 3] : [0, 1, 2, 3];
-    }
-
-    let chosen = candidatePool[Math.floor(Math.random() * candidatePool.length)];
-
+    let chosen = pool[Math.floor(Math.random() * pool.length)];
     if (chosen === lastLane) {
-      const nextEscalated = (lastLane + direction + 4) % 4;
-      if (nextEscalated !== prevLane) {
-        chosen = nextEscalated;
-      } else {
-        chosen = (lastLane + 1) % 4;
-      }
+      const next = (lastLane + direction + 4) % 4;
+      chosen = next !== prevLane ? next : (lastLane + 1) % 4;
     }
-
     return chosen;
   }
 
   static _pickSecondaryLane(primaryLane) {
-    const neighbors = [primaryLane - 1, primaryLane + 1].filter(l => l >= 0 && l <= 3);
-    if (neighbors.length === 0) return -1;
+    const neighbors = [primaryLane - 1, primaryLane + 1].filter((l) => l >= 0 && l <= 3);
+    if (!neighbors.length) return -1;
     return neighbors[Math.floor(Math.random() * neighbors.length)];
   }
 }
