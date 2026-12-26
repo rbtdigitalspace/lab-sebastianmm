@@ -14,8 +14,8 @@ import {
 
 // Sube tus canciones modelo a assets/songs/ y regístralas aquí
 const DEFAULT_SONGS = [
-  { id: 'def_my_curse', title: 'My Curse', url: 'assets/songs/my-curse.mp3' },
-  { id: 'def_me_mareo', title: 'Me Mareo', url: 'assets/songs/me-mareo.mp3' }
+  { id: 'def_my_curse', title: 'I Remember U', url: 'assets/songs/remember-u.mp3' },
+  { id: 'def_me_mareo', title: 'On&On', url: 'assets/songs/on-and-on.mp3' }
 ];
 
 const DEFAULT_MASCOT_URL = 'assets/mascot/mascot.gif';
