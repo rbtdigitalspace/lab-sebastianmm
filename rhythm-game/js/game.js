@@ -15,7 +15,7 @@ export class RhythmGame {
     this.score = 0;
     this.combo = 0;
     this.maxCombo = 0;
-    this.stats = { perfect: 0, great: 0, good: 0, miss: 0 };
+    this.stats = { perfect: 0, genial: 0, good: 0, bad: 0, miss: 0 };
     this.feedback = { text: '', color: '#fff', alpha: 0 };
 
     this.keyPressed = [false, false, false, false];
@@ -43,12 +43,10 @@ export class RhythmGame {
 
   setLaneKey(lane, code) {
     if (lane < 0 || lane > 3 || !code) return;
-
     const existingLane = this.laneKeys.indexOf(code);
     if (existingLane !== -1 && existingLane !== lane) {
       this.laneKeys[existingLane] = this.laneKeys[lane];
     }
-
     this.laneKeys[lane] = code;
     return [...this.laneKeys];
   }
@@ -69,6 +67,7 @@ export class RhythmGame {
       const lane = this.laneKeys.indexOf(e.code);
       if (lane !== -1) {
         this.keyPressed[lane] = false;
+        this.handleRelease(lane);
       }
     });
   }
@@ -77,22 +76,26 @@ export class RhythmGame {
     this.resize();
     this.audioCtx = audioCtx;
     this.audioBuffer = audioBuffer;
-    this.beatmap = beatmap.map(n => ({ ...n, hit: false, missed: false }));
+    this.beatmap = beatmap.map((n) => ({
+      ...n,
+      duration: n.duration || 0,
+      hit: false,
+      holdActive: false,
+      holdCompleted: false,
+      missed: false
+    }));
 
     this.score = 0;
     this.combo = 0;
     this.maxCombo = 0;
-    this.stats = { perfect: 0, great: 0, good: 0, miss: 0 };
+    this.stats = { perfect: 0, genial: 0, good: 0, bad: 0, miss: 0 };
     this.feedback.alpha = 0;
 
     this.sourceNode = this.audioCtx.createBufferSource();
     this.sourceNode.buffer = this.audioBuffer;
     this.sourceNode.connect(this.audioCtx.destination);
-
     this.sourceNode.onended = () => {
-      if (this.isPlaying) {
-        this.stop(true);
-      }
+      if (this.isPlaying) this.stop(true);
     };
 
     this.startTime = this.audioCtx.currentTime + 0.1;
@@ -126,35 +129,75 @@ export class RhythmGame {
     let minDiff = Infinity;
 
     for (const note of this.beatmap) {
-      if (note.lane === lane && !note.hit && !note.missed) {
+      if (note.lane === lane && !note.hit && !note.holdActive && !note.missed) {
         const diff = Math.abs(note.time - songTime);
         if (diff < minDiff) {
           minDiff = diff;
           targetNote = note;
         }
-        if (note.time > songTime + 0.2) break;
+        if (note.time > songTime + 0.25) break;
       }
     }
 
-    if (targetNote && minDiff <= 0.16) {
-      targetNote.hit = true;
-      this.combo++;
-      if (this.combo > this.maxCombo) this.maxCombo = this.combo;
+    if (!targetNote || minDiff > 0.19) return;
 
-      if (minDiff <= 0.05) {
-        this.score += 300 + this.combo * 5;
-        this.stats.perfect++;
-        this.showFeedback('PERFECT', '#38bdf8');
-      } else if (minDiff <= 0.10) {
-        this.score += 150 + this.combo * 2;
-        this.stats.great++;
-        this.showFeedback('GREAT', '#06d6a0');
-      } else {
-        this.score += 50;
-        this.stats.good++;
-        this.showFeedback('GOOD', '#ffd166');
+    const isHold = targetNote.duration > 0.05;
+    if (isHold) {
+      targetNote.holdActive = true;
+    } else {
+      targetNote.hit = true;
+    }
+
+    if (minDiff <= 0.05) {
+      this.combo++;
+      this.score += 300 + this.combo * 5;
+      this.stats.perfect++;
+      this.showFeedback('PERFECT', '#38bdf8');
+    } else if (minDiff <= 0.09) {
+      this.combo++;
+      this.score += 220 + this.combo * 4;
+      this.stats.genial++;
+      this.showFeedback('GENIAL', '#ff4fd8');
+    } else if (minDiff <= 0.135) {
+      this.combo++;
+      this.score += 120 + this.combo * 2;
+      this.stats.good++;
+      this.showFeedback('GOOD', '#06d6a0');
+    } else {
+      this.combo = 0;
+      this.score += 25;
+      this.stats.bad++;
+      this.showFeedback('BAD', '#f59e0b');
+    }
+
+    if (this.combo > this.maxCombo) this.maxCombo = this.combo;
+    this.updateHUD();
+  }
+
+  handleRelease(lane) {
+    const songTime = this.audioCtx.currentTime - this.startTime;
+
+    for (const note of this.beatmap) {
+      if (note.lane === lane && note.holdActive && !note.holdCompleted) {
+        const endTime = note.time + note.duration;
+        if (songTime >= endTime - 0.14) {
+          note.holdActive = false;
+          note.holdCompleted = true;
+          note.hit = true;
+          this.combo++;
+          if (this.combo > this.maxCombo) this.maxCombo = this.combo;
+          this.score += 200 + this.combo * 3;
+          this.stats.genial++;
+          this.showFeedback('GENIAL', '#ff4fd8');
+        } else {
+          note.holdActive = false;
+          note.missed = true;
+          this.combo = 0;
+          this.stats.bad++;
+          this.showFeedback('BAD', '#f59e0b');
+        }
+        this.updateHUD();
       }
-      this.updateHUD();
     }
   }
 
@@ -163,9 +206,14 @@ export class RhythmGame {
   }
 
   calculateAccuracy() {
-    const total = this.stats.perfect + this.stats.great + this.stats.good + this.stats.miss;
-    if (total === 0) return 100;
-    const weighted = this.stats.perfect * 1 + this.stats.great * 0.7 + this.stats.good * 0.4;
+    const total =
+      this.stats.perfect + this.stats.genial + this.stats.good + this.stats.bad + this.stats.miss;
+    if (!total) return 100;
+    const weighted =
+      this.stats.perfect * 1 +
+      this.stats.genial * 0.88 +
+      this.stats.good * 0.65 +
+      this.stats.bad * 0.25;
     return Math.round((weighted / total) * 100);
   }
 
@@ -196,7 +244,7 @@ export class RhythmGame {
       if (this.keyPressed[i]) {
         const grad = this.ctx.createLinearGradient(0, receptorY - 180, 0, receptorY + 40);
         grad.addColorStop(0, 'transparent');
-        grad.addColorStop(1, this.settings.laneColors[i] + '55');
+        grad.addColorStop(1, `${this.settings.laneColors[i]}55`);
         this.ctx.fillStyle = grad;
         this.ctx.fillRect(lx, receptorY - 180, laneWidth, 220);
       }
@@ -216,9 +264,35 @@ export class RhythmGame {
     }
 
     for (const note of this.beatmap) {
-      if (note.hit || note.missed) continue;
+      if (note.missed || note.holdCompleted) continue;
 
-      if (songTime - note.time > 0.16) {
+      const isHold = note.duration > 0.05;
+      const endTime = note.time + note.duration;
+
+      if (note.holdActive && songTime >= endTime) {
+        note.holdActive = false;
+        note.holdCompleted = true;
+        note.hit = true;
+        this.combo++;
+        if (this.combo > this.maxCombo) this.maxCombo = this.combo;
+        this.score += 200 + this.combo * 3;
+        this.stats.genial++;
+        this.showFeedback('GENIAL', '#ff4fd8');
+        this.updateHUD();
+        continue;
+      }
+
+      if (note.holdActive && !this.keyPressed[note.lane]) {
+        note.holdActive = false;
+        note.missed = true;
+        this.combo = 0;
+        this.stats.bad++;
+        this.showFeedback('BAD', '#f59e0b');
+        this.updateHUD();
+        continue;
+      }
+
+      if (!note.hit && !note.holdActive && songTime - note.time > 0.19) {
         note.missed = true;
         this.combo = 0;
         this.stats.miss++;
@@ -227,19 +301,36 @@ export class RhythmGame {
         continue;
       }
 
-      const timeDiff = note.time - songTime;
-      const y = receptorY - timeDiff * this.settings.scrollSpeed;
+      if (note.hit && !isHold) continue;
 
-      if (y >= -50 && y <= height + 50) {
-        const cx = startX + note.lane * laneWidth + laneWidth / 2;
+      const cx = startX + note.lane * laneWidth + laneWidth / 2;
+      const headY = note.holdActive ? receptorY : receptorY - (note.time - songTime) * this.settings.scrollSpeed;
+
+      if (isHold) {
+        const tailTimeRemaining = Math.max(0, endTime - Math.max(songTime, note.time));
+        const bodyHeight = tailTimeRemaining * this.settings.scrollSpeed;
+        const bodyWidth = laneWidth * 0.34;
+        const color = this.settings.laneColors[note.lane];
+
+        if (headY - bodyHeight <= height + 60 && headY >= -60) {
+          this.ctx.save();
+          this.ctx.fillStyle = note.holdActive ? `${color}cc` : `${color}77`;
+          this.ctx.beginPath();
+          this.ctx.roundRect(cx - bodyWidth / 2, headY - bodyHeight, bodyWidth, bodyHeight, 10);
+          this.ctx.fill();
+          this.ctx.restore();
+        }
+      }
+
+      if (headY >= -60 && headY <= height + 60) {
         this.drawNoteShape(
           cx,
-          y,
+          headY,
           laneWidth * 0.36,
           note.lane,
           this.settings.laneColors[note.lane],
           false,
-          false
+          note.holdActive
         );
       }
     }
@@ -261,7 +352,7 @@ export class RhythmGame {
   drawNoteShape(x, y, size, lane, color, isReceptor, isPressed) {
     this.ctx.save();
     this.ctx.translate(x, y);
-    if (isPressed) this.ctx.scale(0.9, 0.9);
+    if (isPressed) this.ctx.scale(0.92, 0.92);
 
     const shape = this.settings.arrowShape;
 
