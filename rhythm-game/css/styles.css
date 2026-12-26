@@ -134,6 +134,8 @@ body {
   height: 100%;
   object-fit: contain;
   display: none;
+  border-radius: 14px;
+  box-shadow: 0 0 22px rgba(255, 60, 172, 0.25);
 }
 
 #mascot-fallback {
@@ -145,6 +147,8 @@ body {
 .mascot-actions {
   display: flex;
   justify-content: flex-end;
+  align-items: center;
+  gap: 0.5rem;
 }
 
 .zone-menu {
