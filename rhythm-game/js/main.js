@@ -8,13 +8,17 @@ import {
   saveScoreEntry,
   getScores,
   saveMascotDataUrl,
-  getMascotDataUrl
+  getMascotDataUrl,
+  clearMascotDataUrl
 } from './libraryStorage.js';
 
-// Agrega aquí tus canciones default cuando las subas a assets/songs/
+// Sube tus canciones modelo a assets/songs/ y regístralas aquí
 const DEFAULT_SONGS = [
-  // { id: 'def_1', title: 'My Curse', url: 'assets/songs/my-curse.mp3' }
+  { id: 'def_my_curse', title: 'My Curse', url: 'assets/songs/my-curse.mp3' },
+  { id: 'def_me_mareo', title: 'Me Mareo', url: 'assets/songs/me-mareo.mp3' }
 ];
+
+const DEFAULT_MASCOT_URL = 'assets/mascot/mascot.gif';
 
 document.addEventListener('DOMContentLoaded', async () => {
   const bubbles = new BubbleSystem('bubbles-canvas');
@@ -75,7 +79,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     showScreen('results');
   });
 
-  async function selectAndDecodeSong(song) {
+  async function selectAndDecodeSong(song, { quietIfMissing = false } = {}) {
     activeSong = song;
     decodedBuffer = null;
     btnPlayMain.disabled = true;
@@ -97,9 +101,15 @@ document.addEventListener('DOMContentLoaded', async () => {
       decodedBuffer = await ctx.decodeAudioData(arrayBuffer);
       btnPlayMain.disabled = false;
       startStatus.textContent = `Lista (${Math.round(decodedBuffer.duration)}s)`;
+      return true;
     } catch (err) {
       console.error(err);
-      startStatus.textContent = 'No se pudo decodificar esa canción.';
+      if (!quietIfMissing) {
+        startStatus.textContent = 'No se pudo decodificar esa canción.';
+      } else {
+        startStatus.textContent = 'Sube una canción o agrega tus MP3 en assets/songs/.';
+      }
+      return false;
     }
   }
 
@@ -120,7 +130,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       const row = document.createElement('div');
       row.className = `song-row ${activeSong?.id === song.id ? 'active' : ''}`;
 
-      const badge = song.sourceType === 'default' ? 'Default' : 'Guardada en tu PC';
+      const badge = song.sourceType === 'default' ? 'Modelo' : 'Guardada en tu PC';
       row.innerHTML = `
         <div class="song-meta">
           <span class="song-title">${song.title}</span>
@@ -133,8 +143,8 @@ document.addEventListener('DOMContentLoaded', async () => {
       `;
 
       row.querySelector('.btn-pick').addEventListener('click', async () => {
-        await selectAndDecodeSong(song);
-        showScreen('start');
+        const ok = await selectAndDecodeSong(song);
+        if (ok) showScreen('start');
       });
 
       const delBtn = row.querySelector('.btn-del');
@@ -190,14 +200,23 @@ document.addEventListener('DOMContentLoaded', async () => {
     mascotFallback.style.display = 'none';
   }
 
+  function loadDefaultMascot() {
+    const probe = new Image();
+    probe.onload = () => applyMascot(DEFAULT_MASCOT_URL);
+    probe.src = DEFAULT_MASCOT_URL;
+  }
+
   const savedMascot = getMascotDataUrl();
   if (savedMascot) {
     applyMascot(savedMascot);
   } else {
-    const probe = new Image();
-    probe.onload = () => applyMascot('assets/mascot/mascot.gif');
-    probe.src = 'assets/mascot/mascot.gif';
+    loadDefaultMascot();
   }
+
+  document.getElementById('btn-reset-mascot').addEventListener('click', () => {
+    clearMascotDataUrl();
+    loadDefaultMascot();
+  });
 
   document.getElementById('mascot-upload').addEventListener('change', (e) => {
     const file = e.target.files?.[0];
@@ -269,7 +288,8 @@ document.addEventListener('DOMContentLoaded', async () => {
   const refreshKeybindLabels = () => {
     keybindButtons.forEach((btn) => {
       const lane = Number(btn.dataset.lane);
-      btn.textContent = `${arrowsLabel[lane]} : ${formatKeyCode(game.laneKeys[lane])}`;
+      const code = game.laneKeys[lane];
+      btn.textContent = `${arrowsLabel[lane]} : ${formatKeyCode(code)}`;
     });
   };
   refreshKeybindLabels();
@@ -345,9 +365,12 @@ document.addEventListener('DOMContentLoaded', async () => {
 
   // Carga inicial
   localSongs = await getLocalSongs();
-  if (DEFAULT_SONGS.length > 0) {
-    await selectAndDecodeSong({ ...DEFAULT_SONGS[0], sourceType: 'default' });
-  } else if (localSongs.length > 0) {
-    await selectAndDecodeSong({ ...localSongs[0], sourceType: 'local' });
+  let loadedDefault = false;
+  for (const song of DEFAULT_SONGS) {
+    loadedDefault = await selectAndDecodeSong({ ...song, sourceType: 'default' }, { quietIfMissing: true });
+    if (loadedDefault) break;
+  }
+  if (!loadedDefault && localSongs.length > 0) {
+    await selectAndDecodeSong({ ...localSongs[0], sourceType: 'local' }, { quietIfMissing: true });
   }
 });
