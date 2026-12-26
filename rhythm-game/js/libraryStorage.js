@@ -1,4 +1,3 @@
-
 const DB_NAME = 'pulseflow_library_v1';
 const STORE_SONGS = 'songs';
 const SCORES_KEY = 'pulseflow_scores_v1';
@@ -76,10 +75,14 @@ export function saveMascotDataUrl(dataUrl) {
   try {
     localStorage.setItem(MASCOT_KEY, dataUrl);
   } catch {
-    // Si el GIF supera el límite de localStorage, se mantiene solo en la sesión actual
+    // Si el GIF supera el límite de localStorage, queda solo en la sesión actual
   }
 }
 
 export function getMascotDataUrl() {
   return localStorage.getItem(MASCOT_KEY);
+}
+
+export function clearMascotDataUrl() {
+  localStorage.removeItem(MASCOT_KEY);
 }
