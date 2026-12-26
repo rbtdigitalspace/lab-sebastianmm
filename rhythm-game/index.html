@@ -3,50 +3,104 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <meta name="description" content="Juego de ritmo web inspirado en osu! que genera mapas de flechas a partir de tu música, con teclas, fondo y notas totalmente personalizables." />
+  <meta name="description" content="PulseFlow: juego de ritmo web inspirado en osu! con canciones locales, rankings y personalización total." />
   <title>PulseFlow — Juego de Ritmo</title>
   <link rel="stylesheet" href="css/styles.css" />
 </head>
 <body>
-  <!-- Fondo dinámico (color o imagen personalizada) -->
   <div id="custom-bg"></div>
-
-  <!-- Canvas exclusivo para las burbujas interactivas del inicio -->
   <canvas id="bubbles-canvas"></canvas>
 
-  <!-- PANTALLA DE INICIO LIMPIA -->
+  <!-- PANTALLA DE INICIO -->
   <main id="start-screen" class="screen active">
-    <div class="glass-panel hero-box">
-      <h1 class="logo-title">Pulse<span>Flow</span></h1>
-      <p class="subtitle">Sube cualquier canción y deja que el ritmo genere el mapa.</p>
+    <div class="bento-layout">
+      <!-- Arriba: Título en rosado neón -->
+      <header class="zone-header glass-panel">
+        <h1 class="neon-logo">Pulse<span>Flow</span></h1>
+        <p id="selected-song-banner" class="selected-song-banner">
+          Canción activa: <strong>Ninguna</strong>
+        </p>
+      </header>
 
-      <div class="upload-group">
-        <label for="audio-upload" class="btn primary-btn">
-          Seleccionar Música (.mp3, .wav, .ogg)
-        </label>
-        <input type="file" id="audio-upload" accept="audio/*" hidden />
-        <span id="file-name" class="file-label">Ningún archivo seleccionado</span>
-      </div>
+      <!-- Izquierda: Mascota / GIF -->
+      <section class="zone-mascot glass-panel" aria-label="Mascota">
+        <div class="mascot-frame">
+          <img id="mascot-media" alt="Mascota PulseFlow" />
+          <svg id="mascot-fallback" viewBox="0 0 260 320" role="img" aria-label="Mascota ilustrativa">
+            <defs>
+              <linearGradient id="hairGrad" x1="0" y1="0" x2="1" y2="1">
+                <stop offset="0%" stop-color="#ff4fd8" />
+                <stop offset="100%" stop-color="#7c3aed" />
+              </linearGradient>
+            </defs>
+            <ellipse cx="130" cy="175" rx="78" ry="105" fill="url(#hairGrad)" opacity="0.35" />
+            <circle cx="130" cy="112" r="46" fill="#ffe4ec" />
+            <path d="M82 106 Q130 35 178 106 Q168 74 130 70 Q92 74 82 106 Z" fill="url(#hairGrad)" />
+            <circle cx="112" cy="116" r="6" fill="#1e1b4b" />
+            <circle cx="148" cy="116" r="6" fill="#1e1b4b" />
+            <circle cx="114" cy="114" r="2" fill="#ffffff" />
+            <circle cx="150" cy="114" r="2" fill="#ffffff" />
+            <path d="M120 134 Q130 143 140 134" stroke="#be185d" stroke-width="3" fill="none" stroke-linecap="round" />
+            <path d="M76 285 Q88 180 130 176 Q172 180 184 285 Z" fill="#ff2e93" opacity="0.85" />
+          </svg>
+        </div>
+        <div class="mascot-actions">
+          <label for="mascot-upload" class="btn secondary-btn small-btn">Cambiar GIF / Imagen</label>
+          <input type="file" id="mascot-upload" accept="image/*" hidden />
+        </div>
+      </section>
 
-      <div class="action-buttons">
-        <button id="btn-start" class="btn accent-btn" disabled>Jugar</button>
-        <button id="btn-open-settings" class="btn secondary-btn">Personalizar</button>
-      </div>
-
-      <p id="loading-status" class="status-text"></p>
+      <!-- Derecha: Menú principal -->
+      <nav class="zone-menu glass-panel" aria-label="Menú principal">
+        <button id="btn-play-main" class="btn neon-play-btn" disabled>Jugar</button>
+        <button id="btn-open-songs" class="btn menu-btn">Canciones</button>
+        <button id="btn-open-scores" class="btn menu-btn">Clasificaciones</button>
+        <button id="btn-open-settings" class="btn menu-btn">Opciones</button>
+        <p id="start-status" class="status-text"></p>
+      </nav>
     </div>
   </main>
 
-  <!-- MODAL DE PERSONALIZACIÓN -->
+  <!-- MODAL: CANCIONES -->
+  <aside id="songs-modal" class="screen hidden">
+    <div class="glass-panel modal-box">
+      <div class="modal-header">
+        <h2>Canciones</h2>
+        <button class="icon-btn btn-close-modal" data-target="songs-modal">&times;</button>
+      </div>
+
+      <div class="songs-toolbar">
+        <label for="audio-upload" class="btn primary-btn small-btn">
+          + Guardar música desde mi PC (.mp3, .wav, .ogg)
+        </label>
+        <input type="file" id="audio-upload" accept="audio/*" multiple hidden />
+        <span id="songs-status" class="status-text"></span>
+      </div>
+
+      <div id="songs-list" class="songs-list"></div>
+    </div>
+  </aside>
+
+  <!-- MODAL: CLASIFICACIONES -->
+  <aside id="scores-modal" class="screen hidden">
+    <div class="glass-panel modal-box">
+      <div class="modal-header">
+        <h2>Clasificaciones</h2>
+        <button class="icon-btn btn-close-modal" data-target="scores-modal">&times;</button>
+      </div>
+      <div id="scores-list" class="scores-list"></div>
+    </div>
+  </aside>
+
+  <!-- MODAL: OPCIONES -->
   <aside id="settings-modal" class="screen hidden">
-    <div class="glass-panel settings-box">
-      <div class="settings-header">
-        <h2>Personalización Total</h2>
-        <button id="btn-close-settings" class="icon-btn">&times;</button>
+    <div class="glass-panel modal-box">
+      <div class="modal-header">
+        <h2>Opciones</h2>
+        <button class="icon-btn btn-close-modal" data-target="settings-modal">&times;</button>
       </div>
 
       <div class="settings-grid">
-        <!-- Jugabilidad -->
         <div class="setting-item">
           <label for="scroll-speed">Velocidad de caída: <span id="val-speed">700</span> px/s</label>
           <input type="range" id="scroll-speed" min="300" max="1400" step="50" value="700" />
@@ -55,14 +109,13 @@
         <div class="setting-item">
           <label for="difficulty-select">Dificultad del mapa</label>
           <select id="difficulty-select">
-            <option value="easy">Fácil — Pulso principal y lectura limpia</option>
-            <option value="normal" selected>Normal — Ritmo balanceado y variado</option>
-            <option value="hard">Difícil — Más ataques, cortes y alternancias</option>
-            <option value="expert">Experto — Alta densidad y patrones rápidos</option>
+            <option value="easy">Fácil — Pulso principal</option>
+            <option value="normal" selected>Normal — Balanceado</option>
+            <option value="hard">Difícil — Cortes y alternancias</option>
+            <option value="expert">Experto — Alta densidad</option>
           </select>
         </div>
 
-        <!-- Teclas Personalizables -->
         <div class="setting-item">
           <label>Teclas de carriles (clic y presiona una tecla)</label>
           <div class="keybinds-row">
@@ -73,7 +126,6 @@
           </div>
         </div>
 
-        <!-- Apariencia de Flechas -->
         <div class="setting-item">
           <label for="arrow-shape">Estilo de nota</label>
           <select id="arrow-shape">
@@ -84,28 +136,15 @@
         </div>
 
         <div class="setting-item colors-row">
-          <div>
-            <label for="color-left">Izquierda (←)</label>
-            <input type="color" id="color-left" value="#ff4d6d" />
-          </div>
-          <div>
-            <label for="color-down">Abajo (↓)</label>
-            <input type="color" id="color-down" value="#00b4d8" />
-          </div>
-          <div>
-            <label for="color-up">Arriba (↑)</label>
-            <input type="color" id="color-up" value="#06d6a0" />
-          </div>
-          <div>
-            <label for="color-right">Derecha (→)</label>
-            <input type="color" id="color-right" value="#ffd166" />
-          </div>
+          <div><label for="color-left">←</label><input type="color" id="color-left" value="#ff4d6d" /></div>
+          <div><label for="color-down">↓</label><input type="color" id="color-down" value="#00b4d8" /></div>
+          <div><label for="color-up">↑</label><input type="color" id="color-up" value="#06d6a0" /></div>
+          <div><label for="color-right">→</label><input type="color" id="color-right" value="#ffd166" /></div>
         </div>
 
-        <!-- Fondo y Burbujas -->
         <div class="setting-item">
           <label for="bg-color">Color base del fondo</label>
-          <input type="color" id="bg-color" value="#0b0f19" />
+          <input type="color" id="bg-color" value="#0b0914" />
         </div>
 
         <div class="setting-item">
@@ -121,7 +160,7 @@
 
         <div class="setting-item">
           <label for="bubble-color">Color de burbujas</label>
-          <input type="color" id="bubble-color" value="#38bdf8" />
+          <input type="color" id="bubble-color" value="#ff4fd8" />
         </div>
       </div>
     </div>
@@ -149,7 +188,10 @@
         <p>Precisión: <strong id="res-acc">0%</strong></p>
         <p class="breakdown" id="res-breakdown"></p>
       </div>
-      <button id="btn-back-menu" class="btn primary-btn">Volver al Inicio</button>
+      <div class="action-buttons">
+        <button id="btn-open-scores-results" class="btn secondary-btn">Clasificaciones</button>
+        <button id="btn-back-menu" class="btn primary-btn">Volver al Inicio</button>
+      </div>
     </div>
   </section>
 
