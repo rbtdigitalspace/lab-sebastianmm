@@ -1,28 +1,72 @@
 import { BubbleSystem } from './bubbles.js';
 import { AudioAnalyzer } from './audioAnalyzer.js';
 import { RhythmGame } from './game.js';
+import {
+  saveLocalSong,
+  getLocalSongs,
+  deleteLocalSong,
+  saveScoreEntry,
+  getScores,
+  saveMascotDataUrl,
+  getMascotDataUrl
+} from './libraryStorage.js';
 
-document.addEventListener('DOMContentLoaded', () => {
+// Agrega aquí tus canciones default cuando las subas a assets/songs/
+const DEFAULT_SONGS = [
+  // { id: 'def_1', title: 'My Curse', url: 'assets/songs/my-curse.mp3' }
+];
+
+document.addEventListener('DOMContentLoaded', async () => {
   const bubbles = new BubbleSystem('bubbles-canvas');
 
   let audioCtx = null;
-  let decodedBuffer = null;
   let difficulty = 'normal';
+  let activeSong = null;
+  let decodedBuffer = null;
+  let localSongs = [];
 
   const screens = {
     start: document.getElementById('start-screen'),
+    songs: document.getElementById('songs-modal'),
+    scores: document.getElementById('scores-modal'),
     settings: document.getElementById('settings-modal'),
     game: document.getElementById('game-screen'),
     results: document.getElementById('results-screen')
   };
 
   const showScreen = (name) => {
-    Object.values(screens).forEach(s => s.classList.add('hidden'));
+    Object.values(screens).forEach((el) => el.classList.add('hidden'));
     screens[name].classList.remove('hidden');
-    bubbles.setActive(name === 'start' || name === 'settings');
+    bubbles.setActive(name !== 'game');
+    if (name === 'songs') renderSongsList();
+    if (name === 'scores') renderScoresList();
+  };
+
+  const startStatus = document.getElementById('start-status');
+  const songsStatus = document.getElementById('songs-status');
+  const btnPlayMain = document.getElementById('btn-play-main');
+  const songBanner = document.querySelector('#selected-song-banner strong');
+
+  const ensureAudioCtx = async () => {
+    if (!audioCtx) {
+      audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    }
+    if (audioCtx.state === 'suspended') {
+      await audioCtx.resume();
+    }
+    return audioCtx;
   };
 
   const game = new RhythmGame('game-canvas', (results) => {
+    saveScoreEntry({
+      songId: activeSong?.id || 'unknown',
+      songTitle: activeSong?.title || 'Sin título',
+      difficulty,
+      score: results.score,
+      maxCombo: results.maxCombo,
+      accuracy: results.accuracy
+    });
+
     document.getElementById('res-score').textContent = results.score.toLocaleString();
     document.getElementById('res-max-combo').textContent = `${results.maxCombo}x`;
     document.getElementById('res-acc').textContent = `${results.accuracy}%`;
@@ -31,95 +75,208 @@ document.addEventListener('DOMContentLoaded', () => {
     showScreen('results');
   });
 
-  // 1. Carga y decodificación de audio del usuario
-  const audioInput = document.getElementById('audio-upload');
-  const btnStart = document.getElementById('btn-start');
-  const statusText = document.getElementById('loading-status');
-
-  audioInput.addEventListener('change', async (e) => {
-    const file = e.target.files[0];
-    if (!file) return;
-
-    document.getElementById('file-name').textContent = file.name;
-    btnStart.disabled = true;
+  async function selectAndDecodeSong(song) {
+    activeSong = song;
     decodedBuffer = null;
-    statusText.textContent = 'Decodificando audio...';
+    btnPlayMain.disabled = true;
+    songBanner.textContent = song.title;
+    startStatus.textContent = 'Cargando audio...';
 
     try {
-      if (!audioCtx) {
-        audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-      }
-      if (audioCtx.state === 'suspended') {
-        await audioCtx.resume();
+      const ctx = await ensureAudioCtx();
+      let arrayBuffer;
+
+      if (song.sourceType === 'local') {
+        arrayBuffer = song.buffer.slice(0);
+      } else {
+        const res = await fetch(song.url);
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        arrayBuffer = await res.arrayBuffer();
       }
 
-      const arrayBuffer = await file.arrayBuffer();
-      decodedBuffer = await audioCtx.decodeAudioData(arrayBuffer);
-
-      statusText.textContent = `¡Listo! Duración: ${Math.round(decodedBuffer.duration)}s`;
-      btnStart.disabled = false;
+      decodedBuffer = await ctx.decodeAudioData(arrayBuffer);
+      btnPlayMain.disabled = false;
+      startStatus.textContent = `Lista (${Math.round(decodedBuffer.duration)}s)`;
     } catch (err) {
-      statusText.textContent = `No se pudo leer este audio (${err.name || 'formato no soportado'}). Prueba con otro MP3 o WAV.`;
-      console.error('Error decodificando audio:', err);
+      console.error(err);
+      startStatus.textContent = 'No se pudo decodificar esa canción.';
     }
+  }
+
+  function renderSongsList() {
+    const listEl = document.getElementById('songs-list');
+    const combined = [
+      ...DEFAULT_SONGS.map((s) => ({ ...s, sourceType: 'default' })),
+      ...localSongs.map((s) => ({ ...s, sourceType: 'local' }))
+    ];
+
+    if (!combined.length) {
+      listEl.innerHTML = `<div class="song-row"><div class="song-meta"><span class="song-title">Aún no hay canciones</span><span class="song-badge">Sube un .mp3/.wav/.ogg desde tu ordenador o agrega defaults en assets/songs/.</span></div></div>`;
+      return;
+    }
+
+    listEl.innerHTML = '';
+    for (const song of combined) {
+      const row = document.createElement('div');
+      row.className = `song-row ${activeSong?.id === song.id ? 'active' : ''}`;
+
+      const badge = song.sourceType === 'default' ? 'Default' : 'Guardada en tu PC';
+      row.innerHTML = `
+        <div class="song-meta">
+          <span class="song-title">${song.title}</span>
+          <span class="song-badge">${badge}</span>
+        </div>
+        <div class="song-actions">
+          <button class="btn primary-btn small-btn btn-pick">Elegir</button>
+          ${song.sourceType === 'local' ? '<button class="btn secondary-btn small-btn btn-del">Borrar</button>' : ''}
+        </div>
+      `;
+
+      row.querySelector('.btn-pick').addEventListener('click', async () => {
+        await selectAndDecodeSong(song);
+        showScreen('start');
+      });
+
+      const delBtn = row.querySelector('.btn-del');
+      if (delBtn) {
+        delBtn.addEventListener('click', async () => {
+          await deleteLocalSong(song.id);
+          localSongs = await getLocalSongs();
+          if (activeSong?.id === song.id) {
+            activeSong = null;
+            decodedBuffer = null;
+            btnPlayMain.disabled = true;
+            songBanner.textContent = 'Ninguna';
+          }
+          renderSongsList();
+        });
+      }
+
+      listEl.appendChild(row);
+    }
+  }
+
+  function renderScoresList() {
+    const listEl = document.getElementById('scores-list');
+    const scores = getScores();
+
+    if (!scores.length) {
+      listEl.innerHTML = '<div class="score-row"><span class="song-badge">Aún no hay partidas registradas.</span></div>';
+      return;
+    }
+
+    listEl.innerHTML = scores
+      .slice(0, 15)
+      .map((s, idx) => `
+        <div class="score-row">
+          <div class="song-meta">
+            <span class="song-title">#${idx + 1} · ${s.songTitle}</span>
+            <span class="song-badge">${s.difficulty.toUpperCase()} · ${s.accuracy}% · Max ${s.maxCombo}x · ${s.date}</span>
+          </div>
+          <strong>${Number(s.score).toLocaleString()}</strong>
+        </div>
+      `)
+      .join('');
+  }
+
+  // Mascota
+  const mascotImg = document.getElementById('mascot-media');
+  const mascotFallback = document.getElementById('mascot-fallback');
+
+  function applyMascot(src) {
+    if (!src) return;
+    mascotImg.src = src;
+    mascotImg.style.display = 'block';
+    mascotFallback.style.display = 'none';
+  }
+
+  const savedMascot = getMascotDataUrl();
+  if (savedMascot) {
+    applyMascot(savedMascot);
+  } else {
+    const probe = new Image();
+    probe.onload = () => applyMascot('assets/mascot/mascot.gif');
+    probe.src = 'assets/mascot/mascot.gif';
+  }
+
+  document.getElementById('mascot-upload').addEventListener('change', (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      const dataUrl = String(reader.result || '');
+      applyMascot(dataUrl);
+      saveMascotDataUrl(dataUrl);
+    };
+    reader.readAsDataURL(file);
   });
 
-  // 2. Iniciar Partida
-  btnStart.addEventListener('click', async () => {
-    if (!decodedBuffer) return;
+  // Subir canciones a IndexedDB
+  document.getElementById('audio-upload').addEventListener('change', async (e) => {
+    const files = Array.from(e.target.files || []);
+    if (!files.length) return;
+    songsStatus.textContent = 'Guardando en tu ordenador...';
 
-    try {
-      if (audioCtx.state === 'suspended') {
-        await audioCtx.resume();
-      }
+    let lastSaved = null;
+    for (const file of files) {
+      lastSaved = await saveLocalSong(file);
+    }
 
-      statusText.textContent = 'Generando notas...';
-      const beatmap = AudioAnalyzer.generateBeatmap(decodedBuffer, difficulty);
+    localSongs = await getLocalSongs();
+    songsStatus.textContent = `Guardadas ${files.length} canción(es).`;
+    renderSongsList();
 
-      if (!beatmap || beatmap.length === 0) {
-        statusText.textContent = 'No se detectaron golpes rítmicos. Prueba otra dificultad o canción.';
-        return;
-      }
-
-      statusText.textContent = '';
-      showScreen('game');
-      game.start(audioCtx, decodedBuffer, beatmap);
-    } catch (err) {
-      statusText.textContent = 'Error al iniciar la partida. Revisa la consola (F12).';
-      console.error('Error iniciando partida:', err);
+    if (lastSaved) {
+      await selectAndDecodeSong({ ...lastSaved, sourceType: 'local' });
     }
   });
 
   // Navegación
+  document.getElementById('btn-open-songs').addEventListener('click', () => showScreen('songs'));
+  document.getElementById('btn-open-scores').addEventListener('click', () => showScreen('scores'));
+  document.getElementById('btn-open-scores-results').addEventListener('click', () => showScreen('scores'));
   document.getElementById('btn-open-settings').addEventListener('click', () => showScreen('settings'));
-  document.getElementById('btn-close-settings').addEventListener('click', () => showScreen('start'));
+  document.getElementById('btn-back-menu').addEventListener('click', () => showScreen('start'));
+
+  document.querySelectorAll('.btn-close-modal').forEach((btn) => {
+    btn.addEventListener('click', () => showScreen('start'));
+  });
+
   document.getElementById('btn-exit-game').addEventListener('click', () => {
     game.stop(false);
     showScreen('start');
   });
-  document.getElementById('btn-back-menu').addEventListener('click', () => showScreen('start'));
 
-  // 3. Reasignación interactiva de teclas
+  // Jugar
+  btnPlayMain.addEventListener('click', async () => {
+    if (!decodedBuffer) return;
+    const ctx = await ensureAudioCtx();
+    const beatmap = AudioAnalyzer.generateBeatmap(decodedBuffer, difficulty);
+    if (!beatmap.length) {
+      startStatus.textContent = 'No se detectaron golpes. Cambia la dificultad.';
+      return;
+    }
+    showScreen('game');
+    game.start(ctx, decodedBuffer, beatmap);
+  });
+
+  // Remapeo de teclas
   const arrowsLabel = ['←', '↓', '↑', '→'];
   const keybindButtons = document.querySelectorAll('.keybind-btn');
   let listeningLane = null;
-
-  const formatKeyCode = (code) =>
-    code.replace(/^Key/, '').replace(/^Digit/, '');
+  const formatKeyCode = (code) => code.replace(/^Key/, '').replace(/^Digit/, '');
 
   const refreshKeybindLabels = () => {
     keybindButtons.forEach((btn) => {
       const lane = Number(btn.dataset.lane);
-      const code = game.laneKeys[lane];
-      btn.textContent = `${arrowsLabel[lane]} : ${formatKeyCode(code)}`;
+      btn.textContent = `${arrowsLabel[lane]} : ${formatKeyCode(game.laneKeys[lane])}`;
     });
   };
-
   refreshKeybindLabels();
 
   keybindButtons.forEach((btn) => {
     btn.addEventListener('click', () => {
-      keybindButtons.forEach(b => b.classList.remove('listening'));
+      keybindButtons.forEach((b) => b.classList.remove('listening'));
       listeningLane = Number(btn.dataset.lane);
       btn.classList.add('listening');
       btn.textContent = `${arrowsLabel[listeningLane]} : Pulsa tecla...`;
@@ -130,17 +287,13 @@ document.addEventListener('DOMContentLoaded', () => {
     if (listeningLane === null) return;
     e.preventDefault();
     e.stopPropagation();
-
-    if (e.code !== 'Escape') {
-      game.setLaneKey(listeningLane, e.code);
-    }
-
+    if (e.code !== 'Escape') game.setLaneKey(listeningLane, e.code);
     listeningLane = null;
-    keybindButtons.forEach(b => b.classList.remove('listening'));
+    keybindButtons.forEach((b) => b.classList.remove('listening'));
     refreshKeybindLabels();
   }, true);
 
-  // 4. Controles de Personalización
+  // Personalización
   const customBg = document.getElementById('custom-bg');
   const gameDimmer = document.getElementById('game-dimmer');
 
@@ -150,23 +303,19 @@ document.addEventListener('DOMContentLoaded', () => {
     game.updateSettings({ scrollSpeed: val });
   });
 
-  const difficultySelect = document.getElementById('difficulty-select');
-  if (difficultySelect) {
-    difficultySelect.addEventListener('change', (e) => {
-      difficulty = e.target.value;
-    });
-  }
+  document.getElementById('difficulty-select').addEventListener('change', (e) => {
+    difficulty = e.target.value;
+  });
 
   document.getElementById('arrow-shape').addEventListener('change', (e) => {
     game.updateSettings({ arrowShape: e.target.value });
   });
 
-  const colorInputs = ['color-left', 'color-down', 'color-up', 'color-right'];
-  colorInputs.forEach((id, index) => {
+  ['color-left', 'color-down', 'color-up', 'color-right'].forEach((id, index) => {
     document.getElementById(id).addEventListener('input', (e) => {
-      const updatedColors = [...game.settings.laneColors];
-      updatedColors[index] = e.target.value;
-      game.updateSettings({ laneColors: updatedColors });
+      const next = [...game.settings.laneColors];
+      next[index] = e.target.value;
+      game.updateSettings({ laneColors: next });
     });
   });
 
@@ -175,10 +324,9 @@ document.addEventListener('DOMContentLoaded', () => {
   });
 
   document.getElementById('bg-image-upload').addEventListener('change', (e) => {
-    const file = e.target.files[0];
+    const file = e.target.files?.[0];
     if (!file) return;
-    const imageUrl = URL.createObjectURL(file);
-    customBg.style.backgroundImage = `url(${imageUrl})`;
+    customBg.style.backgroundImage = `url(${URL.createObjectURL(file)})`;
   });
 
   document.getElementById('btn-clear-bg').addEventListener('click', () => {
@@ -194,4 +342,12 @@ document.addEventListener('DOMContentLoaded', () => {
   document.getElementById('bubble-color').addEventListener('input', (e) => {
     bubbles.setColor(e.target.value);
   });
+
+  // Carga inicial
+  localSongs = await getLocalSongs();
+  if (DEFAULT_SONGS.length > 0) {
+    await selectAndDecodeSong({ ...DEFAULT_SONGS[0], sourceType: 'default' });
+  } else if (localSongs.length > 0) {
+    await selectAndDecodeSong({ ...localSongs[0], sourceType: 'local' });
+  }
 });
