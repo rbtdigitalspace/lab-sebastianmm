@@ -78,7 +78,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     document.getElementById('res-max-combo').textContent = `${results.maxCombo}x`;
     document.getElementById('res-acc').textContent = `${results.accuracy}%`;
     document.getElementById('res-breakdown').textContent =
-      `Perfect: ${results.stats.perfect} | Genial: ${results.stats.genial} | Good: ${results.stats.good} | Bad: ${results.stats.bad} | Miss: ${results.stats.miss}`;
+      `Perfect: ${results.stats.perfect} | Great: ${results.stats.genial} | Good: ${results.stats.good} | Bad: ${results.stats.bad} | Miss: ${results.stats.miss}`;
     showScreen('results');
   });
 
