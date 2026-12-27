@@ -195,7 +195,7 @@ export class RhythmGame {
     this.combo = 0;
     this.maxCombo = 0;
     this.stats = { perfect: 0, genial: 0, good: 0, bad: 0, miss: 0 };
-    this.feedback = { text: 'LISTO', color: '#ff66c4', alpha: 0.7 };
+    this.feedback = { text: '', color: '#fff', alpha: 0 };
 
     this.sourceNode = this.audioCtx.createBufferSource();
     this.sourceNode.buffer = this.audioBuffer;
@@ -262,7 +262,7 @@ export class RhythmGame {
       this.combo++;
       this.score += 220 + this.combo * 4;
       this.stats.genial++;
-      this.showFeedback('GENIAL', '#ff66c4');
+      this.showFeedback('GREAT', '#ff66c4');
     } else if (minDiff <= 0.135) {
       this.combo++;
       this.score += 120 + this.combo * 2;
@@ -293,7 +293,7 @@ export class RhythmGame {
           if (this.combo > this.maxCombo) this.maxCombo = this.combo;
           this.score += 200 + this.combo * 3;
           this.stats.genial++;
-          this.showFeedback('GENIAL', '#ff66c4');
+          this.showFeedback('GREAT', '#ff66c4');
         } else {
           note.holdActive = false;
           note.missed = true;
@@ -371,7 +371,7 @@ export class RhythmGame {
         if (this.combo > this.maxCombo) this.maxCombo = this.combo;
         this.score += 200 + this.combo * 3;
         this.stats.genial++;
-        this.showFeedback('GENIAL', '#ff66c4');
+        this.showFeedback('GREAT', '#ff66c4');
         this.updateHUD();
         continue;
       }
@@ -422,62 +422,21 @@ export class RhythmGame {
       }
     }
 
-    this.drawSideFeedbackBox(startX + totalTrackWidth, height);
-
-    if (this.feedback.alpha > 0.02) {
-      this.feedback.alpha = Math.max(0.25, this.feedback.alpha - 0.015);
+    if (this.feedback.alpha > 0) {
+      this.ctx.save();
+      this.ctx.globalAlpha = Math.max(0, this.feedback.alpha);
+      this.ctx.font = '900 28px Segoe UI, sans-serif';
+      this.ctx.textAlign = 'center';
+      this.ctx.fillStyle = this.feedback.color;
+      this.ctx.shadowColor = 'rgba(0, 0, 0, 0.7)';
+      this.ctx.shadowBlur = 10;
+      const fy = this.settings.scrollDirection === 'up' ? receptorY + 95 : receptorY - 110;
+      this.ctx.fillText(this.feedback.text, width / 2, fy);
+      this.ctx.restore();
+      this.feedback.alpha -= 0.028;
     }
 
     requestAnimationFrame(() => this.loop());
-  }
-
-  drawSideFeedbackBox(trackRightX, height) {
-    const boxW = Math.min(210, this.viewWidth - trackRightX - 24);
-    if (boxW < 95) return;
-
-    const boxX = trackRightX + 18;
-    const boxY = Math.max(24, height * 0.34);
-    const boxH = 168;
-
-    this.ctx.save();
-    this.ctx.fillStyle = 'rgba(16, 12, 28, 0.78)';
-    this.ctx.strokeStyle = 'rgba(255, 102, 196, 0.38)';
-    this.ctx.lineWidth = 1.5;
-    this.ctx.beginPath();
-    this.ctx.roundRect(boxX, boxY, boxW, boxH, 14);
-    this.ctx.fill();
-    this.ctx.stroke();
-
-    // Juicio actual
-    this.ctx.globalAlpha = Math.max(0.35, this.feedback.alpha);
-    this.ctx.font = '900 22px Segoe UI, sans-serif';
-    this.ctx.textAlign = 'center';
-    this.ctx.fillStyle = this.feedback.color || '#ff66c4';
-    this.ctx.fillText(this.feedback.text || '—', boxX + boxW / 2, boxY + 38);
-
-    // Contadores visibles (Perfect, Genial/Great, Good, Bad, Miss)
-    this.ctx.globalAlpha = 0.95;
-    this.ctx.font = '700 12px Segoe UI, sans-serif';
-    this.ctx.textAlign = 'left';
-    const rows = [
-      ['PERFECT', this.stats.perfect, '#38bdf8'],
-      ['GENIAL', this.stats.genial, '#ff66c4'],
-      ['GOOD', this.stats.good, '#06d6a0'],
-      ['BAD', this.stats.bad, '#f59e0b'],
-      ['MISS', this.stats.miss, '#ef4444']
-    ];
-
-    rows.forEach(([label, val, col], idx) => {
-      const ry = boxY + 64 + idx * 19;
-      this.ctx.fillStyle = col;
-      this.ctx.fillText(label, boxX + 14, ry);
-      this.ctx.textAlign = 'right';
-      this.ctx.fillStyle = '#f8fafc';
-      this.ctx.fillText(String(val), boxX + boxW - 14, ry);
-      this.ctx.textAlign = 'left';
-    });
-
-    this.ctx.restore();
   }
 
   drawNoteShape(x, y, size, lane, color, isReceptor, isPressed) {
