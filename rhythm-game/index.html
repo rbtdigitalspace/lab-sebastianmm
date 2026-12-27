@@ -2,7 +2,9 @@
 <html lang="es">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
   <meta name="description" content="PulseFlow: juego de ritmo web inspirado en osu! con canciones locales, rankings y personalización total." />
   <title>PulseFlow — Juego de Ritmo</title>
   <link rel="stylesheet" href="css/styles.css" />
@@ -14,7 +16,6 @@
   <!-- PANTALLA DE INICIO -->
   <main id="start-screen" class="screen active">
     <div class="bento-layout">
-      <!-- Arriba: Título en rosado neón -->
       <header class="zone-header glass-panel">
         <h1 class="neon-logo">Pulse<span>Flow</span></h1>
         <p id="selected-song-banner" class="selected-song-banner">
@@ -22,7 +23,6 @@
         </p>
       </header>
 
-      <!-- Izquierda: Mascota / GIF -->
       <section class="zone-mascot glass-panel" aria-label="Mascota">
         <div class="mascot-frame">
           <img id="mascot-media" alt="Mascota PulseFlow" />
@@ -45,13 +45,12 @@
           </svg>
         </div>
         <div class="mascot-actions">
-          <button type="button" id="btn-reset-mascot" class="btn text-btn">Restaurar Miku</button>
+          <button type="button" id="btn-reset-mascot" class="btn text-btn">Restaurar</button>
           <label for="mascot-upload" class="btn secondary-btn small-btn">Cambiar GIF / Imagen</label>
           <input type="file" id="mascot-upload" accept="image/*" hidden />
         </div>
       </section>
 
-      <!-- Derecha: Menú principal -->
       <nav class="zone-menu glass-panel" aria-label="Menú principal">
         <button id="btn-play-main" class="btn neon-play-btn" disabled>Jugar</button>
         <button id="btn-open-songs" class="btn menu-btn">Canciones</button>
@@ -102,6 +101,14 @@
       </div>
 
       <div class="settings-grid">
+        <div class="setting-item">
+          <label for="scroll-direction">Dirección de flechas</label>
+          <select id="scroll-direction">
+            <option value="down" selected>Arriba hacia abajo (Downscroll)</option>
+            <option value="up">Abajo hacia arriba (Upscroll)</option>
+          </select>
+        </div>
+
         <div class="setting-item">
           <label for="scroll-speed">Velocidad de caída: <span id="val-speed">700</span> px/s</label>
           <input type="range" id="scroll-speed" min="300" max="1400" step="50" value="700" />
