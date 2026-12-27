@@ -140,7 +140,20 @@
             <option value="arrow">Flechas Clásicas</option>
             <option value="circle">Círculos (Estilo osu!)</option>
             <option value="bar">Barras Rectangulares</option>
+            <option value="custom">Skin Personalizada (.osk / Imágenes)</option>
           </select>
+        </div>
+
+        <div class="setting-item">
+          <label>Skin de flechas (.osk de osu! o imágenes por carril)</label>
+          <div class="skin-toolbar">
+            <label for="osk-upload" class="btn primary-btn small-btn">Importar .osk</label>
+            <input type="file" id="osk-upload" accept=".osk,.zip" hidden />
+            <label for="lane-skins-upload" class="btn secondary-btn small-btn">Subir 4 imágenes</label>
+            <input type="file" id="lane-skins-upload" accept="image/*" multiple hidden />
+            <button type="button" id="btn-clear-skin" class="btn text-btn">Restaurar skin</button>
+          </div>
+          <span id="skin-status" class="status-text">Skin por defecto activa</span>
         </div>
 
         <div class="setting-item colors-row">
@@ -168,7 +181,7 @@
 
         <div class="setting-item">
           <label for="bubble-color">Color de burbujas</label>
-          <input type="color" id="bubble-color" value="#ff4fd8" />
+          <input type="color" id="bubble-color" value="#ff66c4" />
         </div>
       </div>
     </div>
