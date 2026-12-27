@@ -13,11 +13,11 @@ import {
   clearMascotDataUrl,
   saveSettings,
   getSettings,
-  saveSkinData,
   getSkinData,
   clearSkinData
 } from './libraryStorage.js';
 
+// Sube tus canciones modelo a assets/songs/ y regístralas aquí
 const DEFAULT_SONGS = [
   { id: 'def_remember_u', title: 'I Remember U', url: 'assets/songs/remember-u.mp3' },
   { id: 'def_on_and_on', title: 'On&On', url: 'assets/songs/on-and-on.mp3' }
@@ -59,8 +59,12 @@ document.addEventListener('DOMContentLoaded', async () => {
   const songBanner = document.querySelector('#selected-song-banner strong');
 
   const ensureAudioCtx = async () => {
-    if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-    if (audioCtx.state === 'suspended') await audioCtx.resume();
+    if (!audioCtx) {
+      audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    }
+    if (audioCtx.state === 'suspended') {
+      await audioCtx.resume();
+    }
     return audioCtx;
   };
 
@@ -91,9 +95,15 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     try {
       const ctx = await ensureAudioCtx();
-      const arrayBuffer = song.sourceType === 'local'
-        ? song.buffer.slice(0)
-        : await (await fetch(song.url)).arrayBuffer();
+      let arrayBuffer;
+
+      if (song.sourceType === 'local') {
+        arrayBuffer = song.buffer.slice(0);
+      } else {
+        const res = await fetch(song.url);
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        arrayBuffer = await res.arrayBuffer();
+      }
 
       decodedBuffer = await ctx.decodeAudioData(arrayBuffer);
       btnPlayMain.disabled = false;
@@ -101,9 +111,11 @@ document.addEventListener('DOMContentLoaded', async () => {
       return true;
     } catch (err) {
       console.error(err);
-      startStatus.textContent = quietIfMissing
-        ? 'Sube una canción o agrega tus MP3 en assets/songs/.'
-        : 'No se pudo decodificar esa canción.';
+      if (!quietIfMissing) {
+        startStatus.textContent = 'No se pudo decodificar esa canción.';
+      } else {
+        startStatus.textContent = 'Sube una canción o agrega tus MP3 en assets/songs/.';
+      }
       return false;
     }
   }
@@ -115,10 +127,16 @@ document.addEventListener('DOMContentLoaded', async () => {
       ...localSongs.map((s) => ({ ...s, sourceType: 'local' }))
     ];
 
+    if (!combined.length) {
+      listEl.innerHTML = `<div class="song-row"><div class="song-meta"><span class="song-title">Aún no hay canciones</span><span class="song-badge">Sube un .mp3/.wav/.ogg desde tu ordenador o agrega defaults en assets/songs/.</span></div></div>`;
+      return;
+    }
+
     listEl.innerHTML = '';
     for (const song of combined) {
       const row = document.createElement('div');
       row.className = `song-row ${activeSong?.id === song.id ? 'active' : ''}`;
+
       const badge = song.sourceType === 'default' ? 'Modelo' : 'Guardada en tu PC';
       row.innerHTML = `
         <div class="song-meta">
@@ -136,17 +154,20 @@ document.addEventListener('DOMContentLoaded', async () => {
         if (ok) showScreen('start');
       });
 
-      row.querySelector('.btn-del')?.addEventListener('click', async () => {
-        await deleteLocalSong(song.id);
-        localSongs = await getLocalSongs();
-        if (activeSong?.id === song.id) {
-          activeSong = null;
-          decodedBuffer = null;
-          btnPlayMain.disabled = true;
-          songBanner.textContent = 'Ninguna';
-        }
-        renderSongsList();
-      });
+      const delBtn = row.querySelector('.btn-del');
+      if (delBtn) {
+        delBtn.addEventListener('click', async () => {
+          await deleteLocalSong(song.id);
+          localSongs = await getLocalSongs();
+          if (activeSong?.id === song.id) {
+            activeSong = null;
+            decodedBuffer = null;
+            btnPlayMain.disabled = true;
+            songBanner.textContent = 'Ninguna';
+          }
+          renderSongsList();
+        });
+      }
 
       listEl.appendChild(row);
     }
@@ -155,37 +176,49 @@ document.addEventListener('DOMContentLoaded', async () => {
   function renderScoresList() {
     const listEl = document.getElementById('scores-list');
     const scores = getScores();
+
     if (!scores.length) {
       listEl.innerHTML = '<div class="score-row"><span class="song-badge">Aún no hay partidas registradas.</span></div>';
       return;
     }
-    listEl.innerHTML = scores.slice(0, 15).map((s, idx) => `
-      <div class="score-row">
-        <div class="song-meta">
-          <span class="song-title">#${idx + 1} · ${s.songTitle}</span>
-          <span class="song-badge">${s.difficulty.toUpperCase()} · ${s.accuracy}% · Max ${s.maxCombo}x · ${s.date}</span>
+
+    listEl.innerHTML = scores
+      .slice(0, 15)
+      .map((s, idx) => `
+        <div class="score-row">
+          <div class="song-meta">
+            <span class="song-title">#${idx + 1} · ${s.songTitle}</span>
+            <span class="song-badge">${s.difficulty.toUpperCase()} · ${s.accuracy}% · Max ${s.maxCombo}x · ${s.date}</span>
+          </div>
+          <strong>${Number(s.score).toLocaleString()}</strong>
         </div>
-        <strong>${Number(s.score).toLocaleString()}</strong>
-      </div>
-    `).join('');
+      `)
+      .join('');
   }
 
   // Mascota
   const mascotImg = document.getElementById('mascot-media');
   const mascotFallback = document.getElementById('mascot-fallback');
-  const applyMascot = (src) => {
+
+  function applyMascot(src) {
     if (!src) return;
     mascotImg.src = src;
     mascotImg.style.display = 'block';
     mascotFallback.style.display = 'none';
-  };
-  const loadDefaultMascot = () => {
+  }
+
+  function loadDefaultMascot() {
     const probe = new Image();
     probe.onload = () => applyMascot(DEFAULT_MASCOT_URL);
     probe.src = DEFAULT_MASCOT_URL;
-  };
+  }
+
   const savedMascot = getMascotDataUrl();
-  savedMascot ? applyMascot(savedMascot) : loadDefaultMascot();
+  if (savedMascot) {
+    applyMascot(savedMascot);
+  } else {
+    loadDefaultMascot();
+  }
 
   document.getElementById('btn-reset-mascot').addEventListener('click', () => {
     clearMascotDataUrl();
@@ -204,20 +237,27 @@ document.addEventListener('DOMContentLoaded', async () => {
     reader.readAsDataURL(file);
   });
 
-  // Subir canciones
+  // Subir canciones a IndexedDB
   document.getElementById('audio-upload').addEventListener('change', async (e) => {
     const files = Array.from(e.target.files || []);
     if (!files.length) return;
     songsStatus.textContent = 'Guardando en tu ordenador...';
+
     let lastSaved = null;
-    for (const file of files) lastSaved = await saveLocalSong(file);
+    for (const file of files) {
+      lastSaved = await saveLocalSong(file);
+    }
+
     localSongs = await getLocalSongs();
     songsStatus.textContent = `Guardadas ${files.length} canción(es).`;
     renderSongsList();
-    if (lastSaved) await selectAndDecodeSong({ ...lastSaved, sourceType: 'local' });
+
+    if (lastSaved) {
+      await selectAndDecodeSong({ ...lastSaved, sourceType: 'local' });
+    }
   });
 
-  // Skins .osk y 4 imágenes
+  // Skins .osk y 4 imágenes por carril
   document.getElementById('osk-upload').addEventListener('change', async (e) => {
     const file = e.target.files?.[0];
     if (!file) return;
@@ -225,11 +265,10 @@ document.addEventListener('DOMContentLoaded', async () => {
     try {
       const parsed = await parseOskFile(file);
       await game.setCustomSkin(parsed);
-      saveSkinData(parsed);
       document.getElementById('arrow-shape').value = 'custom';
       game.updateSettings({ arrowShape: 'custom' });
       persistCurrentSettings();
-      skinStatus.textContent = `Skin cargada: ${parsed.name}`;
+      skinStatus.textContent = `Skin cargada: ${parsed.name} (${parsed.summary})`;
     } catch (err) {
       skinStatus.textContent = err.message || 'No se pudo leer el .osk';
     }
@@ -250,7 +289,6 @@ document.addEventListener('DOMContentLoaded', async () => {
     );
     const skinObj = { name: 'Imágenes por carril', notes: dataUrls, receptors: dataUrls };
     await game.setCustomSkin(skinObj);
-    saveSkinData(skinObj);
     document.getElementById('arrow-shape').value = 'custom';
     game.updateSettings({ arrowShape: 'custom' });
     persistCurrentSettings();
@@ -282,16 +320,20 @@ document.addEventListener('DOMContentLoaded', async () => {
     showScreen('start');
   });
 
+  // Jugar
   btnPlayMain.addEventListener('click', async () => {
     if (!decodedBuffer) return;
     const ctx = await ensureAudioCtx();
     const beatmap = AudioAnalyzer.generateBeatmap(decodedBuffer, difficulty);
-    if (!beatmap.length) return;
+    if (!beatmap.length) {
+      startStatus.textContent = 'No se detectaron golpes. Cambia la dificultad.';
+      return;
+    }
     showScreen('game');
     game.start(ctx, decodedBuffer, beatmap);
   });
 
-  // Ajustes y persistencia
+  // Remapeo + persistencia
   const customBg = document.getElementById('custom-bg');
   const gameDimmer = document.getElementById('game-dimmer');
 
@@ -317,7 +359,8 @@ document.addEventListener('DOMContentLoaded', async () => {
   const refreshKeybindLabels = () => {
     keybindButtons.forEach((btn) => {
       const lane = Number(btn.dataset.lane);
-      btn.textContent = `${arrowsLabel[lane]} : ${formatKeyCode(game.laneKeys[lane])}`;
+      const code = game.laneKeys[lane];
+      btn.textContent = `${arrowsLabel[lane]} : ${formatKeyCode(code)}`;
     });
   };
   refreshKeybindLabels();
@@ -344,6 +387,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     refreshKeybindLabels();
   }, true);
 
+  // Personalización
   document.getElementById('scroll-direction').addEventListener('change', (e) => {
     game.updateSettings({ scrollDirection: e.target.value });
     persistCurrentSettings();
@@ -402,7 +446,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     persistCurrentSettings();
   });
 
-  // Restaurar skin y ajustes
+  // Restaurar skin y ajustes guardados
   const savedSkin = getSkinData();
   if (savedSkin) {
     await game.setCustomSkin(savedSkin);
