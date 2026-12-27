@@ -318,6 +318,13 @@ body {
   color: var(--text-muted);
 }
 
+.skin-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
 .keybinds-row {
   display: grid;
   grid-template-columns: repeat(2, 1fr);
