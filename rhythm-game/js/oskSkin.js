@@ -38,7 +38,6 @@ export async function parseOskFile(file) {
   const view = new DataView(buffer);
   const decoder = new TextDecoder('utf-8');
 
-  // Buscar End of Central Directory (EOCD)
   let eocdOffset = -1;
   const minOffset = Math.max(0, view.byteLength - 65557);
   for (let i = view.byteLength - 22; i >= minOffset; i--) {
@@ -64,16 +63,22 @@ export async function parseOskFile(file) {
     const localHeaderOffset = readUint32(view, cdOffset + 42);
 
     const rawName = decoder.decode(new Uint8Array(buffer, cdOffset + 46, nameLen));
-    const cleanName = rawName.split('/').pop().toLowerCase();
+    const cleanName = rawName.replace(/\\/g, '/').split('/').pop().toLowerCase();
     const ext = cleanName.split('.').pop();
 
-    if (MIME_BY_EXT[ext] && compSize > 0) {
+    if (MIME_BY_EXT[ext] && compSize > 0 && localHeaderOffset + 30 <= view.byteLength) {
       const localNameLen = readUint16(view, localHeaderOffset + 26);
       const localExtraLen = readUint16(view, localHeaderOffset + 28);
       const dataStart = localHeaderOffset + 30 + localNameLen + localExtraLen;
-      const compBytes = new Uint8Array(buffer, dataStart, compSize);
-      const rawBytes = await inflateRawIfNeeded(compBytes, method);
-      imagesByName.set(cleanName, bytesToDataUrl(rawBytes, MIME_BY_EXT[ext]));
+      if (dataStart + compSize <= view.byteLength) {
+        try {
+          const compBytes = new Uint8Array(buffer, dataStart, compSize);
+          const rawBytes = await inflateRawIfNeeded(compBytes, method);
+          imagesByName.set(cleanName, bytesToDataUrl(rawBytes, MIME_BY_EXT[ext]));
+        } catch {
+          // Si una imagen interna falla, seguimos con el resto del pack
+        }
+      }
     }
 
     cdOffset += 46 + nameLen + extraLen + commentLen;
@@ -86,31 +91,49 @@ export async function parseOskFile(file) {
     return null;
   };
 
+  const fallbackNote = pickByCandidates([
+    'hitcircle.png',
+    'hitcircle@2x.png',
+    'mania-note1.png',
+    'mania-note2.png'
+  ]);
+
   const notes = [0, 1, 2, 3].map((lane) =>
     pickByCandidates([
       `mania-note${lane + 1}@2x.png`,
       `mania-note${lane + 1}.png`,
       `mania-key${lane + 1}.png`,
-      'hitcircle.png'
+      fallbackNote
     ])
   );
+
+  const fallbackRec = pickByCandidates([
+    'mania-stage-hint.png',
+    'hitcircleoverlay.png',
+    fallbackNote
+  ]);
 
   const receptors = [0, 1, 2, 3].map((lane) =>
     pickByCandidates([
       `mania-key${lane + 1}d.png`,
+      `mania-key${lane + 1}d@2x.png`,
       `mania-key${lane + 1}.png`,
-      `mania-note${lane + 1}.png`
+      `mania-note${lane + 1}.png`,
+      fallbackRec
     ])
   );
 
-  const hasAny = notes.some(Boolean) || receptors.some(Boolean);
-  if (!hasAny) {
+  const loadedNotesCount = notes.filter(Boolean).length;
+  const loadedRecCount = receptors.filter(Boolean).length;
+
+  if (loadedNotesCount === 0 && loadedRecCount === 0) {
     throw new Error('El .osk no contenía imágenes de notas/carriles reconocibles');
   }
 
   return {
     name: file.name.replace(/\.osk$/i, ''),
     notes,
-    receptors
+    receptors,
+    summary: `${loadedNotesCount}/4 notas · ${loadedRecCount}/4 receptores`
   };
 }
