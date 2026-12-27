@@ -20,9 +20,11 @@ export class RhythmGame {
 
     this.keyPressed = [false, false, false, false];
     this.laneKeys = ['ArrowLeft', 'ArrowDown', 'ArrowUp', 'ArrowRight'];
+    this.activePointers = new Map();
 
     this.settings = {
       scrollSpeed: 700,
+      scrollDirection: 'down',
       arrowShape: 'arrow',
       laneColors: ['#ff4d6d', '#00b4d8', '#06d6a0', '#ffd166']
     };
@@ -32,9 +34,16 @@ export class RhythmGame {
   }
 
   resize() {
-    this.canvas.width = window.innerWidth || 800;
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const width = window.innerWidth || 800;
     const parentHeight = this.canvas.parentElement ? this.canvas.parentElement.clientHeight : 0;
-    this.canvas.height = parentHeight > 120 ? parentHeight : Math.max(400, (window.innerHeight || 600) - 70);
+    const height = parentHeight > 90 ? parentHeight : Math.max(320, (window.innerHeight || 600) - 64);
+
+    this.viewWidth = width;
+    this.viewHeight = height;
+    this.canvas.width = Math.round(width * dpr);
+    this.canvas.height = Math.round(height * dpr);
+    this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   }
 
   updateSettings(newSettings) {
@@ -49,6 +58,45 @@ export class RhythmGame {
     }
     this.laneKeys[lane] = code;
     return [...this.laneKeys];
+  }
+
+  setLaneKeys(keys) {
+    if (!Array.isArray(keys) || keys.length !== 4) return [...this.laneKeys];
+    this.laneKeys = keys.map((code, i) => code || this.laneKeys[i]);
+    return [...this.laneKeys];
+  }
+
+  _getTrackMetrics(width) {
+    const laneWidth = Math.min(115, width / 4.2);
+    const totalTrackWidth = laneWidth * 4;
+    const startX = (width - totalTrackWidth) / 2;
+    return { laneWidth, totalTrackWidth, startX };
+  }
+
+  _getReceptorY(height) {
+    const isLandscapePhone = widthMatchesLandscapePhone(height);
+    if (this.settings.scrollDirection === 'up') {
+      return isLandscapePhone ? 68 : 96;
+    }
+    return height - (isLandscapePhone ? 74 : 120);
+  }
+
+  _laneFromClientX(clientX) {
+    const rect = this.canvas.getBoundingClientRect();
+    const x = clientX - rect.left;
+    const { laneWidth, startX } = this._getTrackMetrics(rect.width);
+    const lane = Math.floor((x - startX) / laneWidth);
+    return lane >= 0 && lane < 4 ? lane : -1;
+  }
+
+  _syncPointerLanes() {
+    const pressedByTouch = [false, false, false, false];
+    for (const lane of this.activePointers.values()) {
+      pressedByTouch[lane] = true;
+    }
+    for (let i = 0; i < 4; i++) {
+      this.keyPressed[i] = pressedByTouch[i];
+    }
   }
 
   bindEvents() {
@@ -70,10 +118,37 @@ export class RhythmGame {
         this.handleRelease(lane);
       }
     });
+
+    this.canvas.addEventListener('pointerdown', (e) => {
+      if (!this.isPlaying) return;
+      e.preventDefault();
+      this.canvas.setPointerCapture?.(e.pointerId);
+      const lane = this._laneFromClientX(e.clientX);
+      if (lane === -1) return;
+      this.activePointers.set(e.pointerId, lane);
+      this._syncPointerLanes();
+      this.handleHit(lane);
+    });
+
+    const releasePointer = (e) => {
+      if (!this.activePointers.has(e.pointerId)) return;
+      const prevLane = this.activePointers.get(e.pointerId);
+      this.activePointers.delete(e.pointerId);
+      this._syncPointerLanes();
+      if (!this.keyPressed[prevLane]) {
+        this.handleRelease(prevLane);
+      }
+    };
+
+    this.canvas.addEventListener('pointerup', releasePointer);
+    this.canvas.addEventListener('pointercancel', releasePointer);
+    this.canvas.addEventListener('lostpointercapture', releasePointer);
   }
 
   start(audioCtx, audioBuffer, beatmap) {
     this.resize();
+    this.activePointers.clear();
+    this.keyPressed = [false, false, false, false];
     this.audioCtx = audioCtx;
     this.audioBuffer = audioBuffer;
     this.beatmap = beatmap.map((n) => ({
@@ -108,6 +183,8 @@ export class RhythmGame {
 
   stop(completed = false) {
     this.isPlaying = false;
+    this.activePointers.clear();
+    this.keyPressed = [false, false, false, false];
     if (this.sourceNode) {
       try { this.sourceNode.stop(); } catch (_) {}
       this.sourceNode.disconnect();
@@ -142,11 +219,8 @@ export class RhythmGame {
     if (!targetNote || minDiff > 0.19) return;
 
     const isHold = targetNote.duration > 0.05;
-    if (isHold) {
-      targetNote.holdActive = true;
-    } else {
-      targetNote.hit = true;
-    }
+    if (isHold) targetNote.holdActive = true;
+    else targetNote.hit = true;
 
     if (minDiff <= 0.05) {
       this.combo++;
@@ -206,14 +280,9 @@ export class RhythmGame {
   }
 
   calculateAccuracy() {
-    const total =
-      this.stats.perfect + this.stats.genial + this.stats.good + this.stats.bad + this.stats.miss;
+    const total = this.stats.perfect + this.stats.genial + this.stats.good + this.stats.bad + this.stats.miss;
     if (!total) return 100;
-    const weighted =
-      this.stats.perfect * 1 +
-      this.stats.genial * 0.88 +
-      this.stats.good * 0.65 +
-      this.stats.bad * 0.25;
+    const weighted = this.stats.perfect * 1 + this.stats.genial * 0.88 + this.stats.good * 0.65 + this.stats.bad * 0.25;
     return Math.round((weighted / total) * 100);
   }
 
@@ -227,13 +296,14 @@ export class RhythmGame {
     if (!this.isPlaying) return;
 
     const songTime = this.audioCtx.currentTime - this.startTime;
-    const { width, height } = this.canvas;
+    const width = this.viewWidth;
+    const height = this.viewHeight;
+    const dirSign = this.settings.scrollDirection === 'up' ? -1 : 1;
+
     this.ctx.clearRect(0, 0, width, height);
 
-    const laneWidth = Math.min(110, width / 5);
-    const totalTrackWidth = laneWidth * 4;
-    const startX = (width - totalTrackWidth) / 2;
-    const receptorY = height - 110;
+    const { laneWidth, totalTrackWidth, startX } = this._getTrackMetrics(width);
+    const receptorY = this._getReceptorY(height);
 
     this.ctx.fillStyle = 'rgba(10, 15, 28, 0.75)';
     this.ctx.fillRect(startX, 0, totalTrackWidth, height);
@@ -242,25 +312,18 @@ export class RhythmGame {
       const lx = startX + i * laneWidth;
 
       if (this.keyPressed[i]) {
-        const grad = this.ctx.createLinearGradient(0, receptorY - 180, 0, receptorY + 40);
+        const grad = this.ctx.createLinearGradient(0, receptorY - dirSign * 180, 0, receptorY + dirSign * 40);
         grad.addColorStop(0, 'transparent');
         grad.addColorStop(1, `${this.settings.laneColors[i]}55`);
         this.ctx.fillStyle = grad;
-        this.ctx.fillRect(lx, receptorY - 180, laneWidth, 220);
+        const top = Math.min(receptorY - dirSign * 180, receptorY + dirSign * 40);
+        this.ctx.fillRect(lx, top, laneWidth, 220);
       }
 
       this.ctx.strokeStyle = 'rgba(255,255,255,0.08)';
       this.ctx.strokeRect(lx, 0, laneWidth, height);
 
-      this.drawNoteShape(
-        lx + laneWidth / 2,
-        receptorY,
-        laneWidth * 0.36,
-        i,
-        this.settings.laneColors[i],
-        true,
-        this.keyPressed[i]
-      );
+      this.drawNoteShape(lx + laneWidth / 2, receptorY, laneWidth * 0.36, i, this.settings.laneColors[i], true, this.keyPressed[i]);
     }
 
     for (const note of this.beatmap) {
@@ -304,34 +367,27 @@ export class RhythmGame {
       if (note.hit && !isHold) continue;
 
       const cx = startX + note.lane * laneWidth + laneWidth / 2;
-      const headY = note.holdActive ? receptorY : receptorY - (note.time - songTime) * this.settings.scrollSpeed;
+      const headY = note.holdActive
+        ? receptorY
+        : receptorY - dirSign * (note.time - songTime) * this.settings.scrollSpeed;
 
       if (isHold) {
         const tailTimeRemaining = Math.max(0, endTime - Math.max(songTime, note.time));
         const bodyHeight = tailTimeRemaining * this.settings.scrollSpeed;
         const bodyWidth = laneWidth * 0.34;
         const color = this.settings.laneColors[note.lane];
+        const bodyTop = dirSign === 1 ? headY - bodyHeight : headY;
 
-        if (headY - bodyHeight <= height + 60 && headY >= -60) {
-          this.ctx.save();
-          this.ctx.fillStyle = note.holdActive ? `${color}cc` : `${color}77`;
-          this.ctx.beginPath();
-          this.ctx.roundRect(cx - bodyWidth / 2, headY - bodyHeight, bodyWidth, bodyHeight, 10);
-          this.ctx.fill();
-          this.ctx.restore();
-        }
+        this.ctx.save();
+        this.ctx.fillStyle = note.holdActive ? `${color}cc` : `${color}77`;
+        this.ctx.beginPath();
+        this.ctx.roundRect(cx - bodyWidth / 2, bodyTop, bodyWidth, bodyHeight, 10);
+        this.ctx.fill();
+        this.ctx.restore();
       }
 
       if (headY >= -60 && headY <= height + 60) {
-        this.drawNoteShape(
-          cx,
-          headY,
-          laneWidth * 0.36,
-          note.lane,
-          this.settings.laneColors[note.lane],
-          false,
-          note.holdActive
-        );
+        this.drawNoteShape(cx, headY, laneWidth * 0.36, note.lane, this.settings.laneColors[note.lane], false, note.holdActive);
       }
     }
 
@@ -341,7 +397,7 @@ export class RhythmGame {
       this.ctx.font = '800 28px Segoe UI, sans-serif';
       this.ctx.textAlign = 'center';
       this.ctx.fillStyle = this.feedback.color;
-      this.ctx.fillText(this.feedback.text, width / 2, receptorY - 110);
+      this.ctx.fillText(this.feedback.text, width / 2, receptorY + dirSign * 110);
       this.ctx.restore();
       this.feedback.alpha -= 0.03;
     }
@@ -386,7 +442,6 @@ export class RhythmGame {
     } else {
       const rotations = [Math.PI, Math.PI / 2, -Math.PI / 2, 0];
       this.ctx.rotate(rotations[lane]);
-
       this.ctx.beginPath();
       this.ctx.moveTo(size, 0);
       this.ctx.lineTo(-size * 0.2, -size * 0.85);
@@ -412,4 +467,8 @@ export class RhythmGame {
 
     this.ctx.restore();
   }
+}
+
+function widthMatchesLandscapePhone(height) {
+  return window.matchMedia('(orientation: landscape)').matches && height <= 460;
 }
