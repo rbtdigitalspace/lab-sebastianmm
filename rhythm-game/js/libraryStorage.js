@@ -2,6 +2,7 @@ const DB_NAME = 'pulseflow_library_v1';
 const STORE_SONGS = 'songs';
 const SCORES_KEY = 'pulseflow_scores_v1';
 const MASCOT_KEY = 'pulseflow_mascot_dataurl';
+const SETTINGS_KEY = 'pulseflow_settings_v1';
 
 function openDB() {
   return new Promise((resolve, reject) => {
@@ -60,7 +61,7 @@ export function saveScoreEntry(entry) {
   const all = getScores();
   all.push({ ...entry, date: new Date().toLocaleDateString('es-PE') });
   all.sort((a, b) => b.score - a.score);
-  localStorage.setItem(SCORES_KEY, JSON.stringify(all.slice(0, 50)));
+  localStorage.setItem(SCORES_KEY, JSON.stringify(all.slice(0, 60)));
 }
 
 export function getScores() {
@@ -74,9 +75,7 @@ export function getScores() {
 export function saveMascotDataUrl(dataUrl) {
   try {
     localStorage.setItem(MASCOT_KEY, dataUrl);
-  } catch {
-    // Si el GIF supera el límite de localStorage, queda solo en la sesión actual
-  }
+  } catch {}
 }
 
 export function getMascotDataUrl() {
@@ -85,4 +84,18 @@ export function getMascotDataUrl() {
 
 export function clearMascotDataUrl() {
   localStorage.removeItem(MASCOT_KEY);
+}
+
+export function saveSettings(settings) {
+  try {
+    localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
+  } catch {}
+}
+
+export function getSettings() {
+  try {
+    return JSON.parse(localStorage.getItem(SETTINGS_KEY) || 'null');
+  } catch {
+    return null;
+  }
 }
