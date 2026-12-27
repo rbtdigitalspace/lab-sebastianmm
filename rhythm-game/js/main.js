@@ -9,13 +9,15 @@ import {
   getScores,
   saveMascotDataUrl,
   getMascotDataUrl,
-  clearMascotDataUrl
+  clearMascotDataUrl,
+  saveSettings,
+  getSettings
 } from './libraryStorage.js';
 
 // Sube tus canciones modelo a assets/songs/ y regístralas aquí
 const DEFAULT_SONGS = [
-  { id: 'def_my_curse', title: 'I Remember U', url: 'assets/songs/remember-u.mp3' },
-  { id: 'def_me_mareo', title: 'On&On', url: 'assets/songs/on-and-on.mp3' }
+  { id: 'def_remember_u', title: 'I Remember U', url: 'assets/songs/remember-u.mp3' },
+  { id: 'def_on_and_on', title: 'On&On', url: 'assets/songs/on-and-on.mp3' }
 ];
 
 const DEFAULT_MASCOT_URL = 'assets/mascot/mascot.gif';
@@ -279,7 +281,24 @@ document.addEventListener('DOMContentLoaded', async () => {
     game.start(ctx, decodedBuffer, beatmap);
   });
 
-  // Remapeo de teclas
+  // Remapeo + persistencia
+  const customBg = document.getElementById('custom-bg');
+  const gameDimmer = document.getElementById('game-dimmer');
+
+  const persistCurrentSettings = () => {
+    saveSettings({
+      laneKeys: [...game.laneKeys],
+      scrollSpeed: game.settings.scrollSpeed,
+      scrollDirection: game.settings.scrollDirection,
+      difficulty,
+      arrowShape: game.settings.arrowShape,
+      laneColors: [...game.settings.laneColors],
+      bgColor: customBg.style.backgroundColor || '#0b0914',
+      bgDim: Number(document.getElementById('bg-dim').value),
+      bubbleColor: bubbles.color
+    });
+  };
+
   const arrowsLabel = ['←', '↓', '↑', '→'];
   const keybindButtons = document.querySelectorAll('.keybind-btn');
   let listeningLane = null;
@@ -307,28 +326,35 @@ document.addEventListener('DOMContentLoaded', async () => {
     if (listeningLane === null) return;
     e.preventDefault();
     e.stopPropagation();
-    if (e.code !== 'Escape') game.setLaneKey(listeningLane, e.code);
+    if (e.code !== 'Escape') {
+      game.setLaneKey(listeningLane, e.code);
+      persistCurrentSettings();
+    }
     listeningLane = null;
     keybindButtons.forEach((b) => b.classList.remove('listening'));
     refreshKeybindLabels();
   }, true);
 
-  // Personalización
-  const customBg = document.getElementById('custom-bg');
-  const gameDimmer = document.getElementById('game-dimmer');
+  document.getElementById('scroll-direction').addEventListener('change', (e) => {
+    game.updateSettings({ scrollDirection: e.target.value });
+    persistCurrentSettings();
+  });
 
   document.getElementById('scroll-speed').addEventListener('input', (e) => {
     const val = Number(e.target.value);
     document.getElementById('val-speed').textContent = val;
     game.updateSettings({ scrollSpeed: val });
+    persistCurrentSettings();
   });
 
   document.getElementById('difficulty-select').addEventListener('change', (e) => {
     difficulty = e.target.value;
+    persistCurrentSettings();
   });
 
   document.getElementById('arrow-shape').addEventListener('change', (e) => {
     game.updateSettings({ arrowShape: e.target.value });
+    persistCurrentSettings();
   });
 
   ['color-left', 'color-down', 'color-up', 'color-right'].forEach((id, index) => {
@@ -336,11 +362,13 @@ document.addEventListener('DOMContentLoaded', async () => {
       const next = [...game.settings.laneColors];
       next[index] = e.target.value;
       game.updateSettings({ laneColors: next });
+      persistCurrentSettings();
     });
   });
 
   document.getElementById('bg-color').addEventListener('input', (e) => {
     customBg.style.backgroundColor = e.target.value;
+    persistCurrentSettings();
   });
 
   document.getElementById('bg-image-upload').addEventListener('change', (e) => {
@@ -357,11 +385,58 @@ document.addEventListener('DOMContentLoaded', async () => {
     const val = Number(e.target.value);
     document.getElementById('val-dim').textContent = val;
     gameDimmer.style.background = `rgba(0, 0, 0, ${val / 100})`;
+    persistCurrentSettings();
   });
 
   document.getElementById('bubble-color').addEventListener('input', (e) => {
     bubbles.setColor(e.target.value);
+    persistCurrentSettings();
   });
+
+  // Restaurar ajustes guardados
+  const savedSettings = getSettings();
+  if (savedSettings) {
+    if (Array.isArray(savedSettings.laneKeys) && savedSettings.laneKeys.length === 4) {
+      game.setLaneKeys(savedSettings.laneKeys);
+      refreshKeybindLabels();
+    }
+    if (savedSettings.scrollDirection) {
+      game.updateSettings({ scrollDirection: savedSettings.scrollDirection });
+      document.getElementById('scroll-direction').value = savedSettings.scrollDirection;
+    }
+    if (typeof savedSettings.scrollSpeed === 'number') {
+      document.getElementById('scroll-speed').value = savedSettings.scrollSpeed;
+      document.getElementById('val-speed').textContent = savedSettings.scrollSpeed;
+      game.updateSettings({ scrollSpeed: savedSettings.scrollSpeed });
+    }
+    if (savedSettings.difficulty) {
+      difficulty = savedSettings.difficulty;
+      document.getElementById('difficulty-select').value = difficulty;
+    }
+    if (savedSettings.arrowShape) {
+      document.getElementById('arrow-shape').value = savedSettings.arrowShape;
+      game.updateSettings({ arrowShape: savedSettings.arrowShape });
+    }
+    if (Array.isArray(savedSettings.laneColors) && savedSettings.laneColors.length === 4) {
+      game.updateSettings({ laneColors: savedSettings.laneColors });
+      ['color-left', 'color-down', 'color-up', 'color-right'].forEach((id, i) => {
+        if (savedSettings.laneColors[i]) document.getElementById(id).value = savedSettings.laneColors[i];
+      });
+    }
+    if (savedSettings.bgColor) {
+      customBg.style.backgroundColor = savedSettings.bgColor;
+      document.getElementById('bg-color').value = savedSettings.bgColor;
+    }
+    if (typeof savedSettings.bgDim === 'number') {
+      document.getElementById('bg-dim').value = savedSettings.bgDim;
+      document.getElementById('val-dim').textContent = savedSettings.bgDim;
+      gameDimmer.style.background = `rgba(0, 0, 0, ${savedSettings.bgDim / 100})`;
+    }
+    if (savedSettings.bubbleColor) {
+      bubbles.setColor(savedSettings.bubbleColor);
+      document.getElementById('bubble-color').value = savedSettings.bubbleColor;
+    }
+  }
 
   // Carga inicial
   localSongs = await getLocalSongs();
