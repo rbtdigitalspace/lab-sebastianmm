@@ -76,7 +76,7 @@ export async function parseOskFile(file) {
           const rawBytes = await inflateRawIfNeeded(compBytes, method);
           imagesByName.set(cleanName, bytesToDataUrl(rawBytes, MIME_BY_EXT[ext]));
         } catch {
-          // Si una imagen interna falla, seguimos con el resto del pack
+          // Continúa si una entrada interna falla
         }
       }
     }
